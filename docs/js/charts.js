@@ -264,9 +264,9 @@ export function renderWaitComparison(svgEl, transfer) {
 
   html += `<g transform="translate(${xLabel}, ${H - 6})" font-size="11" fill="#525A65">
     <rect x="0" y="-8" width="10" height="7" rx="1.5" fill="#BEB7AA" />
-    <text x="14" y="0">Текущо ЦГМ</text>
-    <rect x="114" y="-8" width="10" height="7" rx="1.5" fill="#16794B" />
-    <text x="128" y="0">Оптимизирано (0 нови)</text>
+    <text x="14" y="0">Как е СЕГА (ЦГМ)</text>
+    <rect x="136" y="-8" width="10" height="7" rx="1.5" fill="#16794B" />
+    <text x="150" y="0">СЛЕД оптимизацията (0 нови автобуса)</text>
   </g>`;
 
   svgEl.setAttribute("viewBox", `0 0 ${W} ${H}`);

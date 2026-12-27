@@ -126,11 +126,22 @@ export function localizeActionBg(action) {
 
 export function localizeMetricBg(metric) {
   if (!metric) return "";
-  return String(metric)
+  const s = String(metric);
+  // Corridor format: "EWT 50s (sched 54s, clump 37%)" -> "50 сек излишно чакане · 37% струпване"
+  const corrMatch = s.match(/EWT\s+(\d+(?:\.\d+)?)s\s*\(sched\s+(\d+(?:\.\d+)?)s,\s*clump\s+(\d+(?:\.\d+)?)%\)/i);
+  if (corrMatch) {
+    return `${corrMatch[2]} сек пауза · ${corrMatch[3]}% струпване`;
+  }
+  // Hub format: "10.6 min wait (P90 22.0 min)" -> "10.6 мин (най-лошо 22.0 мин)"
+  const waitMatch = s.match(/(\d+(?:\.\d+)?)\s*min\s+wait\s*\(P90\s+(\d+(?:\.\d+)?)\s*min\)/i);
+  if (waitMatch) {
+    return `${waitMatch[1]} мин чакане`;
+  }
+  return s
     .replace(/\bmin wait\b/gi, "мин чакане")
     .replace(/\bmin\b/gi, "мин")
     .replace(/\bsched\b/gi, "план")
-    .replace(/\bclump\b/gi, "струпв.")
+    .replace(/\bclump\b/gi, "струпване")
     .replace(/(\d+(?:\.\d+)?)s\b/g, "$1 сек");
 }
 

@@ -218,26 +218,40 @@ body {
   max-width: 64ch;
 }
 
-.masthead-meta {
+.masthead-how {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 14px 16px;
+  gap: 10px;
+  padding: 16px 18px;
   background: var(--bg-inset);
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-md);
-  font-size: 13px;
+  font-size: 13.5px;
   color: var(--ink-secondary);
 }
 
-.masthead-meta-row {
+.how-step {
   display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 10px;
 }
 
-.masthead-meta strong {
+.how-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.masthead-how strong {
   color: var(--ink-primary);
   font-weight: 600;
 }
@@ -247,6 +261,10 @@ body {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   border-top: 1px solid var(--border-hairline);
+}
+
+.kpi-strip-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .kpi-cell {
@@ -322,12 +340,121 @@ main {
   color: var(--ink-secondary);
 }
 
-/* Controls & Segmented Switches */
+/* Controls & Prominent Before/After Comparison Switch */
 .control-bar {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   flex-wrap: wrap;
+}
+
+.hero-compare-switch {
+  display: inline-flex;
+  background: var(--bg-surface);
+  padding: 4px;
+  border-radius: var(--radius-md);
+  border: 1.5px solid var(--border-strong);
+  box-shadow: var(--shadow-subtle);
+  gap: 4px;
+}
+
+.hero-compare-switch button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 0;
+  background: transparent;
+  padding: 8px 15px;
+  border-radius: 5px;
+  font-family: var(--font-sans);
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+  white-space: nowrap;
+}
+
+.hero-compare-switch button:hover {
+  color: var(--ink-primary);
+  background: var(--bg-inset);
+}
+
+.hero-compare-switch button.active {
+  background: var(--ink-primary);
+  color: #fff;
+  box-shadow: 0 1px 3px hsla(215, 25%, 15%, 0.16);
+}
+
+.hero-compare-switch button.active.opt-state {
+  background: var(--status-good);
+  color: #fff;
+}
+
+.state-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.state-now {
+  background: var(--status-bad);
+}
+
+.state-opt {
+  background: var(--status-good);
+}
+
+.hero-compare-switch button.active .state-dot {
+  background: #fff;
+}
+
+.inline-compare-cta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-inset);
+}
+
+.inline-compare-cta.is-opt {
+  background: var(--status-good-bg);
+  border-color: hsla(152, 68%, 28%, 0.25);
+}
+
+.inline-compare-text {
+  font-size: 13px;
+  color: var(--ink-primary);
+  line-height: 1.35;
+}
+
+.inline-compare-btn {
+  flex-shrink: 0;
+  border: 0;
+  padding: 7px 12px;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  background: var(--status-good);
+  color: #fff;
+  transition: opacity 0.15s ease;
+  white-space: nowrap;
+}
+
+.inline-compare-btn:hover {
+  opacity: 0.92;
+}
+
+.inline-compare-btn.back-to-now {
+  background: var(--ink-primary);
+  color: #fff;
 }
 
 .segmented {
@@ -580,6 +707,7 @@ main {
   font-weight: 600;
   color: #fff;
   line-height: 1.35;
+  white-space: nowrap;
 }
 
 .route-tag.metro-m1 { background: var(--mode-m1); }
@@ -915,9 +1043,15 @@ main {
 
 .two-col-section {
   display: grid;
-  grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.9fr);
+  grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.32fr);
   gap: 20px;
   align-items: start;
+}
+
+#runtimeTable th,
+#runtimeTable td {
+  padding: 10px 11px;
+  white-space: nowrap;
 }
 
 .proof-panel {
@@ -1067,7 +1201,8 @@ main {
   .topbar-nav {
     display: none;
   }
-  .kpi-strip {
+  .kpi-strip,
+  .kpi-strip-3 {
     grid-template-columns: 1fr;
   }
   .kpi-cell {
@@ -1078,6 +1213,17 @@ main {
   }
   .kpi-cell:last-child {
     border-bottom: 0;
+  }
+  .hero-compare-switch {
+    width: 100%;
+    flex-direction: column;
+  }
+  .hero-compare-switch button {
+    justify-content: center;
+  }
+  .inline-compare-cta {
+    flex-direction: column;
+    align-items: stretch;
   }
   .checker-controls,
   .commute-metrics,

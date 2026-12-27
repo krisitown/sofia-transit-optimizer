@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>София Трансфер Пулс — Оптимизация на градския транспорт без нито един нов автобус</title>
-  <meta name="description" content="Интерактивна карта, времева линия за прекачванията и проверка на маршрута, показващи как прецизно отместване на разписанията в София намалява чакането и струпването на автобуси в час пик с 0 нови превозни средства и 0 нови шофьори." />
+  <title>София Трансфер Пулс — По-бързи прекачвания без нито един нов автобус</title>
+  <meta name="description" content="Как прецизно отместване на разписанията в София с няколко минути намалява чакането при прекачване и струпването на автобуси в час пик — без нови автобуси, трамваи или шофьори." />
   <meta property="og:title" content="София Трансфер Пулс — По-бързи прекачвания без нито един нов автобус" />
-  <meta property="og:description" content="Отворен граждански анализ и Монте Карло оптимизация на градския транспорт в София (ЦГМ): синхронизирани прекачвания и по-малко струпване с бюджет 0 лв." />
+  <meta property="og:description" content="Вижте как изглеждат прекачванията в София СЕГА и как могат да се подобрят с 0 нови автобуса и 0 нови шофьори." />
   <meta property="og:type" content="website" />
   <meta property="og:locale" content="bg_BG" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23F6F4EF'/%3E%3Crect x='5' y='6' width='4.5' height='20' rx='1' fill='%23C83E37'/%3E%3Crect x='11' y='6' width='4.5' height='20' rx='1' fill='%231F64B4'/%3E%3Crect x='17' y='6' width='4.5' height='20' rx='1' fill='%231E8750'/%3E%3Crect x='23' y='6' width='4.5' height='20' rx='1' fill='%23D99B16'/%3E%3C/svg%3E" />
@@ -33,10 +33,10 @@
         </a>
 
         <nav class="topbar-nav" aria-label="Основна навигация">
-          <a href="#map-section">Карта и синхронизация</a>
-          <a href="#checker-section">Провери своето прекачване</a>
-          <a href="#quickwins-section">Топ 10 бързи победи</a>
-          <a href="#proof-section">Доказателство: 0 нови коли</a>
+          <a href="#map-section">Карта: Сега и След</a>
+          <a href="#quickwins-section">Топ 10 предложения</a>
+          <a href="#checker-section">Провери своя маршрут</a>
+          <a href="#proof-section">Доказателство</a>
         </nav>
 
         <span class="mono" style="font-size: 12px; color: var(--ink-muted);">Отворени данни · ЦГМ</span>
@@ -44,92 +44,87 @@
 
       <div class="masthead">
         <div>
-          <p class="masthead-kicker">Отворен граждански анализ · Градски транспорт София (ЦГМ)</p>
-          <h1>По-бързи прекачвания в София в час пик — без нито един нов автобус</h1>
+          <p class="masthead-kicker">Гражданско предложение · Градски транспорт София</p>
+          <h1>По-кратко чакане при прекачване — без нито един нов автобус</h1>
           <p class="masthead-lead">
-            Монте Карло и математическа (CP-SAT) оптимизация на разписанията в 55 транспортни възела и 36 общи коридора в София. Чрез прецизно отместване на часовете на тръгване (стъпка 30 сек.) около софийското метро намаляваме изпуснатите връзки и струпването по булевардите — при 100% непроменен автопарк и брой шофьори.
+            <strong>Какво предлагаме?</strong> Да преместим часовете на тръгване на част от автобусите, трамваите и тролеите с по няколко минути, така че да не ги изпускаме „на косъм“ след метрото и да не идват по три наведнъж. Същите автобуси, същите шофьори, същият бюджет — само по-добре подредени разписания.
           </p>
         </div>
 
-        <aside class="masthead-meta" aria-label="Параметри на анализа">
-          <div class="masthead-meta-row">
-            <span>Анализирано разписание</span>
-            <strong id="metaServiceDate" class="mono">2027-01-04 (16 280 курса)</strong>
+        <aside class="masthead-how" aria-label="Как работи предложението">
+          <div class="how-step">
+            <span class="how-num mono">1</span>
+            <span><strong>Запазваме метрото фиксирано</strong> — М1–М4 остават без промяна.</span>
           </div>
-          <div class="masthead-meta-row">
-            <span>Режим на данните</span>
-            <strong id="metaCalMode">Фаза 1 тест (отворен GTFS + живи RT сигнали)</strong>
+          <div class="how-step">
+            <span class="how-num mono">2</span>
+            <span><strong>Подравняваме наземните линии</strong> с точни отмествания от по 1–3 мин.</span>
           </div>
-          <div class="masthead-meta-row">
-            <span>Извън-извадкова валидация</span>
-            <strong id="metaScenarios" class="mono">500 независими сценария</strong>
+          <div class="how-step">
+            <span class="how-num mono">3</span>
+            <span><strong>0 нови автобуса и 0 нови шофьори</strong> — броят курсове остава същият.</span>
           </div>
         </aside>
       </div>
 
-      <div class="kpi-strip" id="kpiStrip" aria-label="Основни резултати от оптимизацията">
+      <div class="kpi-strip kpi-strip-3" id="kpiStrip" aria-label="Ключови резултати">
         <div class="kpi-cell">
-          <div class="kpi-label">Нужни нови автобуси / шофьори</div>
+          <div class="kpi-label">Нужни нови автобуси или шофьори</div>
           <div class="kpi-value good mono" id="kpiExtraVehicles">0</div>
-          <div class="kpi-sub" id="kpiFleetSub">755 → 755 пиков парк · Метро М1–М4 фиксирано</div>
+          <div class="kpi-sub" id="kpiFleetSub">Същите 755 превозни средства в час пик</div>
         </div>
         <div class="kpi-cell">
-          <div class="kpi-label">Спад на струпването в коридори (EWT)</div>
-          <div class="kpi-value good mono" id="kpiCorridorCut">-20.4%</div>
-          <div class="kpi-sub" id="kpiCorridorSub">31.4 сек → 25.0 сек в 36 общи коридора</div>
-        </div>
-        <div class="kpi-cell">
-          <div class="kpi-label">Изпуснати „на косъм“ (&lt;3 мин)</div>
-          <div class="kpi-value good mono" id="kpiNearMissCut">-7.1%</div>
-          <div class="kpi-sub" id="kpiNearMissSub">23.4% → 21.8% в час пик (валидация)</div>
-        </div>
-        <div class="kpi-cell">
-          <div class="kpi-label">Най-голям ефект на възел</div>
+          <div class="kpi-label">Най-голямо съкращаване на чакането</div>
           <div class="kpi-value good mono" id="kpiBestHub">-41.5%</div>
-          <div class="kpi-sub" id="kpiBestHubSub">Бели Дунав: Трамвай 6 → Метро М2 (4.1 → 2.4 мин)</div>
+          <div class="kpi-sub" id="kpiBestHubSub">Бели Дунав: Трамвай 6 → Метро М2 (от 4.1 на 2.4 мин)</div>
+        </div>
+        <div class="kpi-cell">
+          <div class="kpi-label">По-малко струпване по булевардите</div>
+          <div class="kpi-value good mono" id="kpiCorridorCut">-20.4%</div>
+          <div class="kpi-sub" id="kpiCorridorSub">По-равномерни интервали в 36 натоварени коридора</div>
         </div>
       </div>
     </div>
   </header>
 
   <main class="container">
-    <!-- СЕКЦИЯ 1: КАРТА + ИНТЕРАКТИВНА ВРЕМЕВА ЛИНИЯ -->
+    <!-- СЕКЦИЯ 1: КАРТА + ЕДИН ЯСЕН БУТОН "СЕГА ↔ ОПТИМИЗИРАНО" -->
     <section id="map-section" aria-labelledby="mapSectionHeading">
       <div class="section-header">
         <div>
-          <h2 id="mapSectionHeading" class="section-title">Карта на прекачванията и синхронизация на разписанията</h2>
-          <p class="section-subtitle">Кликнете върху транспортен възел или общ коридор на картата, за да видите реалните часове на тръгване и да сравните Текущо ЦГМ спрямо Оптимизирано (0 нови коли).</p>
+          <h2 id="mapSectionHeading" class="section-title">Вижте разликата на картата на София</h2>
+          <p class="section-subtitle">Превключете между текущото разписание на ЦГМ и предложената оптимизация, за да видите как проблемните спирки позеленяват и чакането намалява.</p>
         </div>
 
         <div class="control-bar">
-          <div class="segmented" role="group" aria-label="Превключване на сценарий">
-            <button id="scenarioBaseline" type="button" class="active">Текущо ЦГМ</button>
-            <button id="scenarioOptimized" type="button">Оптимизирано (0 нови)</button>
+          <div class="hero-compare-switch" role="group" aria-label="Сравнение: Сега или Оптимизирано">
+            <button id="scenarioBaseline" type="button" class="active">
+              <span class="state-dot state-now" aria-hidden="true"></span>
+              Как е СЕГА (ЦГМ)
+            </button>
+            <button id="scenarioOptimized" type="button">
+              <span class="state-dot state-opt" aria-hidden="true"></span>
+              СЛЕД оптимизацията (0 нови автобуса)
+            </button>
           </div>
 
           <div class="segmented" role="group" aria-label="Филтър по час пик">
-            <button id="windowAll" type="button" class="active">Сутрин + Вечер</button>
-            <button id="windowAm" type="button">Сутрин 07:30–09:30</button>
-            <button id="windowPm" type="button">Вечер 17:00–19:30</button>
-          </div>
-
-          <div class="segmented" role="group" aria-label="Слоеве на картата">
-            <button id="layerBoth" type="button" class="active">Възли и коридори</button>
-            <button id="layerHubs" type="button">Възли</button>
-            <button id="layerCorridors" type="button">Коридори</button>
+            <button id="windowAll" type="button" class="active">Всички</button>
+            <button id="windowAm" type="button">Сутрин</button>
+            <button id="windowPm" type="button">Вечер</button>
           </div>
         </div>
       </div>
 
       <div class="workspace-grid">
         <div class="map-frame">
-          <div id="sofiaMap" aria-label="Интерактивна карта на прекачванията и общите коридори в София"></div>
+          <div id="sofiaMap" aria-label="Интерактивна карта на прекачванията и коридорите в София"></div>
           <div class="map-legend">
             <div class="legend-group">
               <span class="legend-item"><span class="dot" style="background: var(--status-good)"></span><span>&lt; 5 мин чакане</span></span>
               <span class="legend-item"><span class="dot" style="background: var(--status-warn)"></span><span>5–9 мин чакане</span></span>
               <span class="legend-item"><span class="dot" style="background: var(--status-bad)"></span><span>&gt; 9 мин чакане</span></span>
-              <span class="legend-item"><span class="diamond" style="background: var(--accent)"></span><span>Общ коридор</span></span>
+              <span class="legend-item"><span class="diamond" style="background: var(--accent)"></span><span>Общ булевард</span></span>
             </div>
             <div class="legend-group" aria-label="Линии на софийското метро">
               <span class="legend-item"><span class="line-swatch" style="background: var(--mode-m1)"></span>М1</span>
@@ -140,10 +135,10 @@
           </div>
         </div>
 
-        <aside class="inspector-panel" aria-label="Детайли за възел и коридор">
+        <aside class="inspector-panel" aria-label="Детайли за избран възел или булевард">
           <div class="inspector-tabs" role="tablist">
-            <button id="tabHub" type="button" role="tab" aria-selected="true" class="active">Синхронизация на възел</button>
-            <button id="tabCorridor" type="button" role="tab" aria-selected="false">Разреждане на коридор</button>
+            <button id="tabHub" type="button" role="tab" aria-selected="true" class="active">Прекачвания на възел</button>
+            <button id="tabCorridor" type="button" role="tab" aria-selected="false">Струпване по булеварди</button>
           </div>
 
           <div id="inspectorBody" class="inspector-body">
@@ -153,12 +148,44 @@
       </div>
     </section>
 
-    <!-- СЕКЦИЯ 2: ПРОВЕРИ СВОЕТО ПРЕКАЧВАНЕ -->
+    <!-- СЕКЦИЯ 2: ТОП 10 ПРЕДЛОЖЕНИЯ (ИЗДИГНАТА НАПРЕД) -->
+    <section id="quickwins-section" aria-labelledby="quickWinsHeading">
+      <div class="section-header">
+        <div>
+          <h2 id="quickWinsHeading" class="section-title">Топ 10 конкретни предложения с бюджет 0 лв.</h2>
+          <p class="section-subtitle">Кликнете върху който и да е ред, за да видите промяната директно на картата и на времевата линия отгоре.</p>
+        </div>
+        <a id="downloadShiftsBtn" class="btn" href="./data/stop_times_shifts.csv" download="sofia_zero_bus_route_shifts.csv">
+          Свали CSV с отместванията (за ЦГМ)
+        </a>
+      </div>
+
+      <div class="policy-surface">
+        <div class="table-scroll">
+          <table class="data-table" id="quickWinsTable">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Къде?</th>
+                <th>Пик</th>
+                <th>Какво предлагаме (0 нови автобуса)</th>
+                <th>Сега</th>
+                <th>След промяната</th>
+                <th>Спестяваме</th>
+              </tr>
+            </thead>
+            <tbody id="quickWinsBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- СЕКЦИЯ 3: ПРОВЕРИ СВОЕТО ПРЕКАЧВАНЕ -->
     <section id="checker-section" aria-labelledby="checkerHeading">
       <div class="section-header">
         <div>
           <h2 id="checkerHeading" class="section-title">Провери своето прекачване в София</h2>
-          <p class="section-subtitle">Потърсете всяка от 260-те анализирани връзки в час пик, за да видите реалния риск от дълго чакане, причината и спестените часове годишно за един пътник.</p>
+          <p class="section-subtitle">Потърсете своята спирка или линия сред 260-те анализирани връзки, за да видите колко време чакате сега и колко часа годишно бихте спестили.</p>
         </div>
       </div>
 
@@ -192,79 +219,50 @@
       </div>
     </section>
 
-    <!-- СЕКЦИЯ 3: ТОП 10 БЪРЗИ ПОБЕДИ -->
-    <section id="quickwins-section" aria-labelledby="quickWinsHeading">
-      <div class="section-header">
-        <div>
-          <h2 id="quickWinsHeading" class="section-title">Топ 10 подобрения с бюджет 0 лв.</h2>
-          <p class="section-subtitle">Кликнете върху ред, за да приближите възела или общия коридор на картата и да видите точното отместване в минути.</p>
-        </div>
-        <a id="downloadShiftsBtn" class="btn" href="./data/stop_times_shifts.csv" download="sofia_zero_bus_route_shifts.csv">
-          Свали CSV с отместванията (за ЦГМ)
-        </a>
-      </div>
-
-      <div class="policy-surface">
-        <div class="table-scroll">
-          <table class="data-table" id="quickWinsTable">
-            <thead>
-              <tr>
-                <th>#</th>
-                <th>Тип</th>
-                <th>Възел / Коридор</th>
-                <th>Пик</th>
-                <th>Корекция (0 нови коли)</th>
-                <th>Преди</th>
-                <th>След</th>
-                <th>Полза</th>
-              </tr>
-            </thead>
-            <tbody id="quickWinsBody"></tbody>
-          </table>
-        </div>
-      </div>
-    </section>
-
-    <!-- СЕКЦИЯ 4: РЕАЛИСТИЧНО ВРЕМЕПЪТУВАНЕ И ДОКАЗАТЕЛСТВО ЗА 0 НОВИ КОЛИ -->
+    <!-- СЕКЦИЯ 4: ДОКАЗАТЕЛСТВО ЗА 0 НОВИ АВТОБУСА И РЕАЛИСТИЧНИ ВРЕМЕНА -->
     <section id="proof-section" aria-labelledby="proofHeading">
       <div class="section-header">
         <div>
-          <h2 id="proofHeading" class="section-title">Реалистично времепътуване и инженерно доказателство за 0 нови коли</h2>
-          <p class="section-subtitle">Къде системните закъснения могат да се поемат в наличния престой на крайните спирки — и автоматична проверка, че нито една нова кола или шофьор не са необходими.</p>
+          <h2 id="proofHeading" class="section-title">Как гарантираме: 0 нови автобуса и 0 нови шофьори</h2>
+          <p class="section-subtitle">Техническа проверка върху всички 16 280 дневни курса на ЦГМ и реалистично времепътуване в рамките на съществуващия престой на крайните спирки.</p>
         </div>
       </div>
 
       <div class="two-col-section">
-        <div class="policy-surface">
-          <div class="table-scroll">
-            <table class="data-table" id="runtimeTable">
-              <thead>
-                <tr>
-                  <th>Линия</th>
-                  <th>Очакв. закъснение</th>
-                  <th>Препоръч. добавка</th>
-                  <th>Медианен престой</th>
-                  <th>Без нови коли</th>
-                </tr>
-              </thead>
-              <tbody id="runtimeBody"></tbody>
-            </table>
-          </div>
-        </div>
-
         <div class="proof-panel">
-          <h3 class="chart-title" style="font-size: 15px; margin-bottom: 4px;">Потвърдени ограничения (0 нови превозни средства)</h3>
-          <p class="inspector-sub">Проверени автоматично върху всички 16 280 курса за деня след оптимизацията.</p>
+          <h3 class="chart-title" style="font-size: 15px; margin-bottom: 4px;">Проверени ограничения на разписанието</h3>
+          <p class="inspector-sub">Всяка промяна е проверена автоматично, за да няма загуба на курсове или нужда от нов ресурс.</p>
           <ul class="proof-list" id="fleetProofList"></ul>
 
           <div class="chart-block" style="margin-top: 16px;">
             <div class="chart-header">
-              <h4 class="chart-title">Покритие на живите данни от ЦГМ</h4>
+              <h4 class="chart-title">Източник и актуалност на данните</h4>
               <span id="rtJoinBadge" class="chart-note">100.0% съвпадение с GTFS</span>
             </div>
             <p class="inspector-sub" id="rtSummaryText"></p>
             <div class="telemetry-bar" id="occupancyBar" aria-label="Разпределение на заетостта на превозните средства"></div>
             <div class="telemetry-legend" id="occupancyLegend"></div>
+          </div>
+        </div>
+
+        <div class="policy-surface">
+          <div style="padding: 14px 16px 10px; border-bottom: 1px solid var(--border-hairline);">
+            <h3 class="chart-title" style="font-size: 14.5px; margin: 0 0 2px;">Линии с нереалистично бързо разписание в час пик</h3>
+            <p class="inspector-sub" style="margin: 0;">Добавянето на 2–3 мин реалистично време може да се поеме от сегашния престой на крайната спирка — без нови автобуси.</p>
+          </div>
+          <div class="table-scroll">
+            <table class="data-table" id="runtimeTable">
+              <thead>
+                <tr>
+                  <th>Линия</th>
+                  <th>Закъснение</th>
+                  <th>Добавка</th>
+                  <th>Наличен престой</th>
+                  <th>Без нови автобуси</th>
+                </tr>
+              </thead>
+              <tbody id="runtimeBody"></tbody>
+            </table>
           </div>
         </div>
       </div>
@@ -276,7 +274,7 @@
       <div>
         Отворени данни: Център за градска мобилност (ЦГМ) GTFS &amp; GTFS-RT (CC BY 4.0) · Карта © OpenStreetMap.
       </div>
-      <div class="mono" id="footerMeta">Фаза 1 Статична демонстрация</div>
+      <div class="mono" id="footerMeta">Фаза 1 Демонстрация</div>
     </div>
   </footer>
 
