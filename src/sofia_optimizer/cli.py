@@ -15,6 +15,7 @@ from sofia_optimizer.etl import run_empirical_etl
 from sofia_optimizer.exporter import (
     export_audit_report,
     export_gtfs_patch,
+    export_punctuality_bundle,
     export_showcase_bundle,
 )
 from sofia_optimizer.gtfs_utils import (
@@ -25,6 +26,7 @@ from sofia_optimizer.gtfs_utils import (
 )
 from sofia_optimizer.models import DEFAULT_RUSH_WINDOWS
 from sofia_optimizer.optimizer import optimize_timetable
+from sofia_optimizer.punctuality import build_punctuality_dashboard
 
 app = typer.Typer(
     name="sofia-opt",
@@ -209,8 +211,11 @@ def optimize(
             cpsat_time_limit_s=cpsat_seconds,
         )
 
+        punct_dash = build_punctuality_dashboard(con=con, etl=etl_res)
+
         audit_path = export_audit_report(etl_res, audit_res, out)
         bundle_path = export_showcase_bundle(etl_res, audit_res, opt_res, out)
+        punct_path = export_punctuality_bundle(punct_dash, out)
         patch_paths = export_gtfs_patch(con, opt_res, out)
 
         # Print concise executive table
@@ -289,9 +294,113 @@ def optimize(
         )
         console.print(f"[bold green]Outputs written[/bold green]:")
         console.print(f"  - {bundle_path}")
+        console.print(f"  - {punct_path}")
         console.print(f"  - {audit_path}")
         console.print(f"  - {patch_paths['stop_times_shifts_csv']}")
         console.print(f"  - {patch_paths['stop_times_preview_txt']}")
+    finally:
+        con.close()
+
+
+@app.command()
+def punctuality(
+    data_dir: Optional[Path] = typer.Option(
+        None, "--data-dir", help="Collector data dir containing static/YYYY-MM-DD/gtfs.zip & realtime/"
+    ),
+    gtfs_zip: Optional[Path] = typer.Option(
+        None, "--gtfs-zip", help="Direct path to static gtfs.zip (optional if --data-dir is given)"
+    ),
+    date: str = typer.Option(
+        "auto-weekday", "--date", help="Reference GTFS service date YYYY-MM-DD or 'auto-weekday'"
+    ),
+    include_holidays: bool = typer.Option(
+        False,
+        "--include-holidays",
+        help="Include weekend/holiday RT dates (default: False — strictly normal weekdays only)",
+    ),
+    require_empirical_rt: bool = typer.Option(
+        False,
+        "--require-empirical-rt",
+        help="Fail loudly if real non-holiday weekday rush-hour GTFS-RT data is missing",
+    ),
+    out: Path = typer.Option(Path("outputs"), "--out", help="Output directory for punctuality_bundle.json"),
+    sync_docs: Optional[Path] = typer.Option(
+        None, "--sync-docs", help="Optional docs/data directory to also write minified punctuality_bundle.json"
+    ),
+) -> None:
+    """Compute the 100% empirical Sofia Public Transport Punctuality & Lateness Dashboard."""
+    if data_dir is None and gtfs_zip is None:
+        raise typer.BadParameter("Provide either --data-dir or --gtfs-zip.")
+
+    con, zip_path, snap_date, svc_iso, note = _load_pipeline_context(data_dir, gtfs_zip, date)
+    try:
+        console.print(f"[bold green]Loaded Sofia GTFS[/bold green]: {zip_path}")
+        etl_res = run_empirical_etl(
+            con=con,
+            gtfs_zip_path=zip_path,
+            static_snapshot_date=snap_date,
+            target_service_date=svc_iso,
+            data_dir=data_dir,
+        )
+        _print_rt_summary(etl_res)
+
+        if require_empirical_rt and etl_res.calibration_mode != "empirical_rt":
+            console.print(f"[bold red]ERROR:[/bold red] --require-empirical-rt set, but {etl_res.rt_telemetry.calibration_reason}")
+            raise typer.Exit(code=2)
+
+        dash = build_punctuality_dashboard(
+            con=con,
+            etl=etl_res,
+            include_holidays=include_holidays,
+        )
+        out_path = export_punctuality_bundle(dash, out, minify=False)
+        if sync_docs is not None:
+            docs_p = export_punctuality_bundle(dash, sync_docs, minify=True)
+            console.print(f"[bold green]Synced minified bundle[/bold green]: {docs_p}")
+
+        if not dash.has_empirical_data:
+            console.print(
+                f"\n[bold yellow]Punctuality Dashboard awaiting real weekday GPS data[/bold yellow]: {dash.status_reason}"
+            )
+            if dash.excluded_holiday_or_weekend_dates:
+                console.print(
+                    f"  Excluded weekend/holiday dates: {', '.join(dash.excluded_holiday_or_weekend_dates)}"
+                )
+        else:
+            ov = dash.overall
+            console.print(
+                f"\n[bold cyan]Sofia Empirical Punctuality[/bold cyan] "
+                f"({len(dash.included_service_dates)} weekday(s), {dash.total_observations:,} stop arrivals, "
+                f"{dash.distinct_trips:,} trips, {dash.capture_span_hours:.1f}h span)"
+            )
+            if ov is not None:
+                console.print(
+                    f"  Overall: early={ov.early_pct:.1f}% | on-time={ov.on_time_pct:.1f}% | "
+                    f"late>3m={ov.late_over_3m_pct:.1f}% | late>5m={ov.late_over_5m_pct:.1f}% | "
+                    f"mean={ov.mean_delay_s/60:+.1f}m | P90={ov.p90_delay_s/60:+.1f}m"
+                )
+            if dash.routes:
+                tbl = Table(title="Top 10 Most Delayed Sofia Lines (Real Empirical GPS/RT)")
+                tbl.add_column("Route", style="bold")
+                tbl.add_column("Mode")
+                tbl.add_column("Late >3m", justify="right")
+                tbl.add_column("Late >5m", justify="right")
+                tbl.add_column("Mean", justify="right")
+                tbl.add_column("P90", justify="right")
+                tbl.add_column("Speed", justify="right")
+                for rt_e in dash.routes[:10]:
+                    tbl.add_row(
+                        rt_e.route_label,
+                        rt_e.mode,
+                        f"{rt_e.late_over_3m_pct:.1f}%",
+                        f"{rt_e.late_over_5m_pct:.1f}%",
+                        f"{rt_e.mean_delay_s/60:+.1f}m",
+                        f"{rt_e.p90_delay_s/60:+.1f}m",
+                        f"{rt_e.mean_speed_kmh:.1f} km/h" if rt_e.mean_speed_kmh is not None else "—",
+                    )
+                console.print(tbl)
+
+        console.print(f"[bold green]Wrote punctuality bundle[/bold green]: {out_path}")
     finally:
         con.close()
 

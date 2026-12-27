@@ -12,7 +12,7 @@ from typing import Any
 import duckdb
 
 from sofia_optimizer.gtfs_utils import format_gtfs_time
-from sofia_optimizer.models import AuditResult, ETLResult, OptimizationResult
+from sofia_optimizer.models import AuditResult, ETLResult, OptimizationResult, PunctualityDashboard
 from sofia_optimizer.optimizer import classify_trip_regimes
 
 
@@ -297,3 +297,23 @@ def export_gtfs_patch(
         "stop_times_shifts_csv": shifts_csv,
         "stop_times_preview_txt": preview_txt,
     }
+
+
+def export_punctuality_bundle(
+    dashboard: PunctualityDashboard,
+    out_dir: Path,
+    minify: bool = False,
+) -> Path:
+    """Write frontend-ready `punctuality_bundle.json` for the Sofia Punctuality Dashboard."""
+    out_dir = out_dir.expanduser().resolve()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    target = out_dir / "punctuality_bundle.json"
+    payload = dashboard.model_dump()
+    text = (
+        json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+        if minify
+        else json.dumps(payload, indent=2, ensure_ascii=False) + "\n"
+    )
+    _atomic_write_text(target, text)
+    return target
+

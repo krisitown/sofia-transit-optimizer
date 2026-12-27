@@ -20,6 +20,7 @@ import {
   ROOT_CAUSES_BG,
 } from "./i18n.js";
 import { SofiaPulseMap } from "./map.js";
+import { PunctualityDashboardController } from "./punctuality.js";
 
 const state = {
   scenario: "baseline",   // 'baseline' | 'optimized'
@@ -34,6 +35,8 @@ const state = {
   checkerHubId: null,
   checkerPairId: null,
   bundle: null,
+  punctualityBundle: null,
+  punctualityCtrl: null,
   map: null,
 };
 
@@ -997,13 +1000,15 @@ function rerenderAll() {
 
 async function init() {
   try {
-    const [bundleRes, metroRes] = await Promise.all([
+    const [bundleRes, metroRes, punctRes] = await Promise.all([
       fetch("./data/showcase_bundle.json"),
       fetch("./data/metro_lines.geojson"),
+      fetch("./data/punctuality_bundle.json"),
     ]);
     if (!bundleRes.ok) throw new Error(`Грешка при зареждане на данните (${bundleRes.status})`);
     state.bundle = await bundleRes.json();
     const metroGeo = metroRes.ok ? await metroRes.json() : null;
+    state.punctualityBundle = punctRes.ok ? await punctRes.json() : null;
 
     // Default to biggest meaningful win (>= 6 min baseline wait) matching hero KPI
     const meaningful = state.bundle.transfers.filter((t) => t.baseline_mean_wait_s >= 360);
@@ -1035,6 +1040,11 @@ async function init() {
     });
 
     if (metroGeo) state.map.renderMetroLines(metroGeo);
+    const punctRoot = el("punctualityRoot");
+    if (punctRoot) {
+      state.punctualityCtrl = new PunctualityDashboardController(punctRoot);
+      state.punctualityCtrl.setData(state.punctualityBundle);
+    }
     wireEvents();
     rerenderAll();
   } catch (err) {

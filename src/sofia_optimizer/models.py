@@ -466,3 +466,125 @@ class OptimizationResult(BaseModel):
     top_10_quick_wins: list[dict[str, Any]]
     runtime_recalibration: list[RuntimeRecalibrationEntry]
     fleet_neutral_proof: FleetNeutralProof
+
+
+class ModePunctualitySummary(BaseModel):
+    """Empirical on-time / early / late distribution for the network or one transit mode."""
+
+    mode: str  # "All" | "Bus" | "Tram" | "Trolleybus"
+    observations: int
+    distinct_trips: int
+    distinct_routes: int
+    early_pct: float           # delay < -60s
+    on_time_pct: float         # -60s <= delay <= +180s
+    slightly_late_pct: float   # +180s < delay <= +300s
+    very_late_pct: float       # +300s < delay <= +600s
+    severely_late_pct: float   # delay > +600s
+    late_over_3m_pct: float    # delay > +180s
+    late_over_5m_pct: float    # delay > +300s
+    mean_delay_s: float
+    p50_delay_s: float
+    p90_delay_s: float
+    mean_speed_kmh: float | None = None
+
+
+class HourlyPunctualityPoint(BaseModel):
+    """Empirical delay statistics for one hour of the day (05:00-23:00)."""
+
+    hour: int
+    label: str
+    observations: int
+    mean_delay_s: float
+    p50_delay_s: float
+    p90_delay_s: float
+    late_over_3m_pct: float
+    late_over_5m_pct: float
+    bus_mean_delay_s: float | None = None
+    tram_mean_delay_s: float | None = None
+    trolley_mean_delay_s: float | None = None
+
+
+class WeekdayPunctualityPoint(BaseModel):
+    """Empirical delay statistics aggregated by day of week (Mon-Fri)."""
+
+    weekday_idx: int  # 0=Mon .. 4=Fri
+    weekday_en: str
+    weekday_bg: str
+    days_observed: int
+    observations: int
+    mean_delay_s: float
+    p90_delay_s: float
+    late_over_3m_pct: float
+
+
+class StopDelayPoint(BaseModel):
+    """Empirical mean & P90 delay at one stop along a route to show stop-by-stop buildup."""
+
+    stop_sequence: int
+    stop_id: str
+    stop_name_bg: str
+    stop_name_en: str
+    observations: int
+    mean_delay_s: float
+    p90_delay_s: float
+
+
+class RoutePunctualityEntry(BaseModel):
+    """Empirical punctuality, speed, crowding, and stop-buildup profile for one Sofia route."""
+
+    route_id: str
+    route_short_name: str
+    route_label: str
+    mode: ModeName
+    observations: int
+    distinct_trips: int
+    early_pct: float
+    on_time_pct: float
+    slightly_late_pct: float
+    very_late_pct: float
+    severely_late_pct: float
+    late_over_3m_pct: float
+    late_over_5m_pct: float
+    mean_delay_s: float
+    p50_delay_s: float
+    p90_delay_s: float
+    am_mean_delay_s: float | None = None
+    midday_mean_delay_s: float | None = None
+    pm_mean_delay_s: float | None = None
+    mean_speed_kmh: float | None = None
+    crowding_score: float | None = None
+    standing_or_full_pct: float | None = None
+    congestion_score: float | None = None
+    pain_index: float | None = None
+    stop_buildup: list[StopDelayPoint] = Field(default_factory=list)
+
+
+class PunctualityDashboard(BaseModel):
+    """100% empirical Sofia public transport punctuality & lateness dashboard payload."""
+
+    schema_version: str = "1.0.0"
+    generated_at_utc: str
+    has_empirical_data: bool
+    calibration_mode: CalibrationMode
+    status_reason: str
+    included_service_dates: list[str] = Field(default_factory=list)
+    excluded_holiday_or_weekend_dates: list[str] = Field(default_factory=list)
+    thresholds_sec: dict[str, int] = Field(
+        default_factory=lambda: {
+            "early_lt": -60,
+            "on_time_max": 180,
+            "slightly_late_max": 300,
+            "very_late_max": 600,
+        }
+    )
+    total_observations: int = 0
+    distinct_trips: int = 0
+    distinct_routes: int = 0
+    capture_span_hours: float = 0.0
+    overall: ModePunctualitySummary | None = None
+    by_mode: list[ModePunctualitySummary] = Field(default_factory=list)
+    by_hour: list[HourlyPunctualityPoint] = Field(default_factory=list)
+    by_weekday: list[WeekdayPunctualityPoint] = Field(default_factory=list)
+    routes: list[RoutePunctualityEntry] = Field(default_factory=list)
+    top_bottleneck_segments: list[SegmentRuntimeAudit] = Field(default_factory=list)
+
