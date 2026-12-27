@@ -1828,7 +1828,14 @@ def compute_runtime_recalibration(
     etl: ETLResult,
     max_routes: int = 35,
 ) -> list[RuntimeRecalibrationEntry]:
-    """Compute per-route rush-hour running-time adjustments feasible within existing terminal layover slack."""
+    """Compute per-route rush-hour running-time adjustments feasible within existing terminal layover slack.
+
+    Strictly returns an empty list unless `etl.calibration_mode == "empirical_rt"` so no
+    synthetic or assumed rush-hour running-time delays are ever emitted.
+    """
+    if etl.calibration_mode != "empirical_rt":
+        return []
+
     rows = con.execute(
         """
         WITH rush_routes AS (
@@ -1884,6 +1891,8 @@ def compute_runtime_recalibration(
 
     segs_by_route: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for seg in etl.segment_audits:
+        if seg.mode_tag != "empirical_rt":
+            continue
         if len(segs_by_route[seg.route_id]) < 3:
             segs_by_route[seg.route_id].append(
                 {
@@ -1901,7 +1910,7 @@ def compute_runtime_recalibration(
     for rid, short, rtype, avg_run_s, min_lay_s, med_lay_s in rows:
         rid_s = str(rid)
         prior = etl.route_delay_priors.get(rid_s)
-        if prior is None or prior.mean_delay_s < 30.0:
+        if prior is None or prior.mode_tag != "empirical_rt" or prior.mean_delay_s < 30.0:
             continue
 
         est_drift = float(prior.mean_delay_s)
@@ -1989,12 +1998,16 @@ def optimize_timetable(
             route_zone_map[rid] = z
             max_trips[rid] = max(max_trips[rid], len(deps))
 
+    is_empirical = etl.calibration_mode == "empirical_rt"
+    eff_train_scenarios = n_scenarios if is_empirical else 1
+    eff_val_scenarios = n_val if is_empirical else 1
+
     train_delays = generate_correlated_route_delays(
         route_ids=involved_routes,
         route_priors=etl.route_delay_priors,
         trip_counts=max_trips,
         route_zone_map=route_zone_map,
-        n_scenarios=n_scenarios,
+        n_scenarios=eff_train_scenarios,
         seed=train_seed,
     )
     val_delays = generate_correlated_route_delays(
@@ -2002,7 +2015,7 @@ def optimize_timetable(
         route_priors=etl.route_delay_priors,
         trip_counts=max_trips,
         route_zone_map=route_zone_map,
-        n_scenarios=n_val,
+        n_scenarios=eff_val_scenarios,
         seed=val_seed,
     )
 
@@ -2332,8 +2345,8 @@ def optimize_timetable(
     return OptimizationResult(
         service_date=audit.service_date,
         calibration_mode=etl.calibration_mode,
-        train_scenarios=n_scenarios,
-        val_scenarios=n_val,
+        train_scenarios=n_scenarios if is_empirical else 0,
+        val_scenarios=n_val if is_empirical else 0,
         train_seed=train_seed,
         val_seed=val_seed,
         cpsat_status=cpsat_status,

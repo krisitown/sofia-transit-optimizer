@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 
 
 ModeName = Literal["Tram", "Metro", "Bus", "Trolleybus", "Other"]
-CalibrationMode = Literal["empirical_rt", "dry_run_calibrated"]
+CalibrationMode = Literal["empirical_rt", "schedule_only"]
 RootCauseTag = Literal["schedule_misalignment", "incoming_delay_drift", "headway_beat", "well_aligned"]
 RegimeName = Literal["AM_RUSH", "PM_RUSH", "OFF_PEAK"]
 

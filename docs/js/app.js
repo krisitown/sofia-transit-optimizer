@@ -107,7 +107,10 @@ function renderMasthead() {
   el("kpiExtraVehicles").textContent = String(fp.extra_vehicles_required);
   el("kpiFleetSub").textContent = `${fp.baseline_peak_concurrent_vehicles} → ${fp.optimized_peak_concurrent_vehicles} пикови превозни средства · Метро М1–М4 без промяна`;
 
-  const bestTransfer = [...state.bundle.transfers].sort((a, b) => b.wait_saved_pct - a.wait_saved_pct)[0];
+  const meaningful = state.bundle.transfers.filter((t) => t.baseline_mean_wait_s >= 360);
+  const bestTransfer = [...(meaningful.length ? meaningful : state.bundle.transfers)].sort(
+    (a, b) => b.wait_saved_pct - a.wait_saved_pct
+  )[0];
   if (bestTransfer) {
     const hubName = formatBgPlace(bestTransfer.hub_name_bg || bestTransfer.hub_name_en);
     el("kpiBestHub").textContent = `-${bestTransfer.wait_saved_pct.toFixed(1)}%`;
@@ -117,7 +120,10 @@ function renderMasthead() {
   el("kpiCorridorCut").textContent = `-${g.corridor_sched_ewt_reduction_pct.toFixed(1)}%`;
   el("kpiCorridorSub").textContent = `По-равномерни интервали в ${state.bundle.corridors.length} натоварени булеварда`;
 
-  const calTag = metadata.calibration_mode === "empirical_rt" ? "реални GPS данни" : "Фаза 1 тест (разписание 4 ян.)";
+  const calTag =
+    metadata.calibration_mode === "empirical_rt"
+      ? "реални делнични GPS данни"
+      : "само официално разписание (0% симулирани данни)";
   el("footerMeta").textContent = `GTFS ${metadata.gtfs_snapshot_date} · Делник ${metadata.service_date} · ${calTag}`;
 }
 
@@ -798,21 +804,57 @@ function renderQuickWins() {
 }
 
 function renderProofAndRuntime() {
-  const rtRows = state.bundle.runtime_recalibration.slice(0, 10);
-  el("runtimeBody").innerHTML = rtRows
-    .map((r) => {
-      const ok = r.feasible_within_layover;
-      return `
-        <tr>
-          <td><span class="route-tag ${modeClass(r.route_label, r.mode)}">${escapeHtml(bgRouteLabel(r.route_label))}</span></td>
-          <td class="mono">+${(r.estimated_rush_drift_s / 60).toFixed(1)} мин</td>
-          <td class="mono">+${(r.recommended_runtime_add_s / 60).toFixed(1)} мин</td>
-          <td class="mono">${(r.median_terminal_layover_s / 60).toFixed(1)} мин</td>
-          <td><span class="delta-badge ${ok ? "good" : "warn"}">${ok ? "Да (0 нови автобуса)" : "Частично"}</span></td>
-        </tr>
-      `;
-    })
-    .join("");
+  const isEmpirical = state.bundle.metadata.calibration_mode === "empirical_rt";
+  const rtRows = (state.bundle.runtime_recalibration || []).slice(0, 10);
+  const pendingBox = el("runtimePendingBox");
+  const tableWrap = el("runtimeTableWrap");
+  const modeBadge = el("runtimeModeBadge");
+
+  if (isEmpirical && rtRows.length > 0) {
+    modeBadge.style.display = "inline-flex";
+    modeBadge.className = "delta-badge good";
+    modeBadge.textContent = "Реални GPS данни";
+    el("runtimePanelSub").textContent =
+      "Добавянето на реалистично време от реалните делнични GPS записи може да се поеме от сегашния престой на крайната спирка — без нови автобуси.";
+    pendingBox.style.display = "none";
+    tableWrap.style.display = "block";
+    el("runtimeBody").innerHTML = rtRows
+      .map((r) => {
+        const ok = r.feasible_within_layover;
+        return `
+          <tr>
+            <td><span class="route-tag ${modeClass(r.route_label, r.mode)}">${escapeHtml(bgRouteLabel(r.route_label))}</span></td>
+            <td class="mono">+${(r.estimated_rush_drift_s / 60).toFixed(1)} мин</td>
+            <td class="mono">+${(r.recommended_runtime_add_s / 60).toFixed(1)} мин</td>
+            <td class="mono">${(r.median_terminal_layover_s / 60).toFixed(1)} мин</td>
+            <td><span class="delta-badge ${ok ? "good" : "warn"}">${ok ? "Да (0 нови автобуса)" : "Частично"}</span></td>
+          </tr>
+        `;
+      })
+      .join("");
+  } else {
+    modeBadge.style.display = "inline-flex";
+    modeBadge.className = "delta-badge warn";
+    modeBadge.textContent = "Очаква реални GPS данни";
+    el("runtimePanelSub").textContent =
+      "Не използваме симулирани или измислени закъснения, за да запазим научната точност на анализа.";
+    tableWrap.style.display = "none";
+    pendingBox.style.display = "flex";
+    pendingBox.innerHTML = `
+      <div>
+        <strong>Защо тази таблица умишлено е празна засега?</strong><br />
+        Закъсненията по улиците на София не бива да се измислят на око, нито да се вземат от празнични декемврийски дни. Този модул ще се попълни автоматично едва след като съберем реални <strong>делнични часове пик през януари</strong> от отворените GPS потоци на ЦГМ.
+      </div>
+      <ul class="runtime-pending-checklist">
+        <li><span class="mono" style="color:var(--status-good);font-weight:700;">✓</span><span><strong>Официални делнични разписания (ЦГМ ${escapeHtml(state.bundle.metadata.service_date)}):</strong> заредени и проверени (16 280 курса).</span></li>
+        <li><span class="mono" style="color:var(--status-good);font-weight:700;">✓</span><span><strong>Автоматичен филтър за празници:</strong> празнични и почивни дни (декември / уикенди) се изключват автоматично.</span></li>
+        <li><span class="mono" style="color:var(--status-warn);font-weight:700;">◷</span><span><strong>Реални делнични GPS записи (януари):</strong> очакват се за измерване на точните закъснения и прекалибриране на времепътуването.</span></li>
+      </ul>
+      <div class="runtime-pending-note">
+        <strong>100% реални данни в момента:</strong> всички показани резултати по-горе (часове „Старо vs. Ново“, синхронизация на прекачванията и струпване по булевардите) са изчислени директно и точно върху официалното разписание на ЦГМ — без нито едно измислено число.
+      </div>
+    `;
+  }
 
   const fp = state.bundle.fleet_neutral_proof;
   const metroBg = fp.metro_routes_locked.map((m) => m.replace(/^M/, "М")).join(", ");
@@ -832,39 +874,52 @@ function renderProofAndRuntime() {
     .join("");
 
   const rt = state.bundle.rt_telemetry;
-  el("rtJoinBadge").textContent = `${rt.tu_static_join_rate_pct.toFixed(1)}% съвпадение с GTFS`;
-  el("rtSummaryText").textContent =
-    `Отворени данни от ЦГМ (${state.bundle.metadata.service_date}, валидирани в ${state.bundle.metadata.val_scenarios} сценария). На живо са засечени ${rt.vp_distinct_vehicles} превозни средства с ${(rt.occupancy_populated_pct || 96.1).toFixed(1)}% данни за заетост.`;
+  const occBar = el("occupancyBar");
+  const occLegend = el("occupancyLegend");
 
-  const occ = rt.occupancy_counts || {
-    MANY_SEATS_AVAILABLE: 949,
-    EMPTY: 293,
-    FEW_SEATS_AVAILABLE: 158,
-    NO_DATA_AVAILABLE: 57,
-    STANDING_ROOM_ONLY: 17,
-  };
-  const totalOcc = Object.values(occ).reduce((a, b) => a + b, 0) || 1;
-  const segments = [
-    { key: "EMPTY", label: "Празен", color: "#9CC5B0" },
-    { key: "MANY_SEATS_AVAILABLE", label: "Много места", color: "#16794B" },
-    { key: "FEW_SEATS_AVAILABLE", label: "Малко места", color: "#D99B16" },
-    { key: "STANDING_ROOM_ONLY", label: "Правостоящи", color: "#C0362C" },
-    { key: "NO_DATA_AVAILABLE", label: "Без данни", color: "#CFC8BA" },
-  ];
+  if (isEmpirical && rt.vp_rows > 0) {
+    el("rtJoinBadge").textContent = `${rt.tu_static_join_rate_pct.toFixed(1)}% съвпадение с GTFS`;
+    el("rtSummaryText").textContent =
+      `Отворени данни от ЦГМ (делник ${state.bundle.metadata.service_date}, валидирани в ${state.bundle.metadata.val_scenarios} реални сценария). Засечени са ${fmtIntBg(rt.vp_distinct_vehicles)} превозни средства с ${(rt.occupancy_populated_pct || 0).toFixed(1)}% данни за заетост.`;
 
-  el("occupancyBar").innerHTML = segments
-    .map((s) => {
-      const pct = ((occ[s.key] || 0) / totalOcc) * 100;
-      return pct > 0 ? `<div style="width:${pct.toFixed(2)}%;background:${s.color}" title="${s.label}: ${pct.toFixed(1)}%"></div>` : "";
-    })
-    .join("");
-
-  el("occupancyLegend").innerHTML = segments
-    .map((s) => {
-      const pct = ((occ[s.key] || 0) / totalOcc) * 100;
-      return `<span class="legend-item"><span class="dot" style="background:${s.color};box-shadow:none;border:0"></span>${s.label} <span class="mono">${pct.toFixed(1)}%</span></span>`;
-    })
-    .join("");
+    const occMap = {};
+    (rt.occupancy_distribution || []).forEach((b) => {
+      occMap[b.label] = b.count;
+    });
+    const totalOcc = Object.values(occMap).reduce((a, b) => a + b, 0);
+    if (totalOcc > 0) {
+      const segments = [
+        { key: "EMPTY", label: "Празен", color: "#9CC5B0" },
+        { key: "MANY_SEATS_AVAILABLE", label: "Много места", color: "#16794B" },
+        { key: "FEW_SEATS_AVAILABLE", label: "Малко места", color: "#D99B16" },
+        { key: "STANDING_ROOM_ONLY", label: "Правостоящи", color: "#C0362C" },
+        { key: "NO_DATA_AVAILABLE", label: "Без данни", color: "#CFC8BA" },
+      ];
+      occBar.style.display = "flex";
+      occLegend.style.display = "flex";
+      occBar.innerHTML = segments
+        .map((s) => {
+          const pct = ((occMap[s.key] || 0) / totalOcc) * 100;
+          return pct > 0 ? `<div style="width:${pct.toFixed(2)}%;background:${s.color}" title="${s.label}: ${pct.toFixed(1)}%"></div>` : "";
+        })
+        .join("");
+      occLegend.innerHTML = segments
+        .map((s) => {
+          const pct = ((occMap[s.key] || 0) / totalOcc) * 100;
+          return `<span class="legend-item"><span class="dot" style="background:${s.color};box-shadow:none;border:0"></span>${s.label} <span class="mono">${pct.toFixed(1)}%</span></span>`;
+        })
+        .join("");
+    } else {
+      occBar.style.display = "none";
+      occLegend.style.display = "none";
+    }
+  } else {
+    el("rtJoinBadge").textContent = "0% симулирани данни";
+    el("rtSummaryText").textContent =
+      `Изчислено директно върху официалното делнично разписание на ЦГМ (${state.bundle.metadata.service_date} · ${fmtIntBg(state.bundle.metadata.active_trips_total)} курса) без симулирани закъснения и без декемврийски празнични проби. Очаква реални делнични GPS записи от януари.`;
+    occBar.style.display = "none";
+    occLegend.style.display = "none";
+  }
 }
 
 function syncToggleButtons() {
@@ -950,8 +1005,11 @@ async function init() {
     state.bundle = await bundleRes.json();
     const metroGeo = metroRes.ok ? await metroRes.json() : null;
 
-    // Default to biggest dramatic win (Vitosha Tram 13 -> Tram 15, -48.7%, 11.5m -> 5.9m, Tram 15 AM +3m / Mid 0m / PM +6m!)
-    const bestWin = [...state.bundle.transfers].sort((a, b) => b.wait_saved_pct - a.wait_saved_pct)[0];
+    // Default to biggest meaningful win (>= 6 min baseline wait) matching hero KPI
+    const meaningful = state.bundle.transfers.filter((t) => t.baseline_mean_wait_s >= 360);
+    const bestWin = [...(meaningful.length ? meaningful : state.bundle.transfers)].sort(
+      (a, b) => b.wait_saved_pct - a.wait_saved_pct
+    )[0];
     state.selectedHubId = bestWin ? bestWin.hub_id : state.bundle.hubs[0].hub_id;
     state.selectedPairId = bestWin ? bestWin.pair_id : null;
     state.selectedCorridorId = state.bundle.corridors[0] ? state.bundle.corridors[0].corridor_id : null;

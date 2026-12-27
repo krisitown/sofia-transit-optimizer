@@ -54,6 +54,26 @@ TU_FALLBACK_WINDOW_SEC = 30 * 60     # +-30 min window for trip_updates fallback
 MIN_EMPIRICAL_RUSH_TRIPS = 50        # threshold for switching to mode="empirical_rt"
 MIN_EMPIRICAL_SPAN_MINUTES = 45.0    # minimum continuous capture span for empirical_rt
 
+# Bulgarian fixed public holidays and Christmas/New Year holiday period excluded from normal weekday RT research
+BG_HOLIDAY_MONTH_DAYS: set[tuple[int, int]] = {
+    (1, 1), (1, 2), (3, 3), (5, 1), (5, 6), (5, 24),
+    (9, 6), (9, 22), (11, 1),
+    (12, 24), (12, 25), (12, 26), (12, 27), (12, 28), (12, 31),
+}
+
+
+def is_normal_weekday(date_str: str) -> bool:
+    """Return True if `date_str` is a Monday-Friday non-holiday weekday in Bulgaria."""
+    try:
+        dt = datetime.strptime(format_iso_date(date_str), "%Y-%m-%d").date()
+    except ValueError:
+        return False
+    if dt.weekday() >= 5:
+        return False
+    if (dt.month, dt.day) in BG_HOLIDAY_MONTH_DAYS:
+        return False
+    return True
+
 
 def _list_parquet_files(root: Path) -> list[Path]:
     if not root.is_dir():
@@ -99,23 +119,20 @@ def _detect_empirical_sufficiency(
     vp_span_minutes: float,
     rt_dates: list[str],
     rush_arrival_trips: int,
-) -> tuple[CalibrationMode, str]:
-    """Decide whether captured RT data suffices for `empirical_rt` or falls back to `dry_run_calibrated`."""
+) -> tuple[CalibrationMode, str, list[str]]:
+    """Decide whether captured RT data suffices for `empirical_rt` or stays strictly `schedule_only`.
+
+    NEVER fabricates synthetic delay priors: if non-holiday weekday rush-hour telemetry is absent
+    or below threshold, returns `schedule_only` (zero assumed delays).
+    """
     if not has_vp and not has_tu:
         return (
-            "dry_run_calibrated",
-            "No realtime Parquet telemetry found; using Sofia mode-calibrated weekday rush-hour delay priors.",
+            "schedule_only",
+            "Pure official ЦГМ GTFS timetable (no realtime Parquet telemetry present; zero synthetic delays used).",
+            [],
         )
 
-    # Check if any RT capture date is a non-holiday weekday with sufficient rush-hour coverage
-    weekday_rt_dates = []
-    for ds in rt_dates:
-        try:
-            dt = datetime.strptime(format_iso_date(ds), "%Y-%m-%d").date()
-            if dt.weekday() < 5:
-                weekday_rt_dates.append(ds)
-        except ValueError:
-            continue
+    weekday_rt_dates = [ds for ds in rt_dates if is_normal_weekday(ds)]
 
     if (
         weekday_rt_dates
@@ -125,26 +142,28 @@ def _detect_empirical_sufficiency(
         return (
             "empirical_rt",
             (
-                f"Empirical RT telemetry spans {vp_span_minutes:.1f} min across "
+                f"Empirical non-holiday weekday RT telemetry spans {vp_span_minutes:.1f} min across "
                 f"{len(weekday_rt_dates)} weekday(s) with {rush_arrival_trips:,} rush-hour trip observations."
             ),
+            weekday_rt_dates,
         )
 
     reasons: list[str] = []
     if not weekday_rt_dates:
-        reasons.append(f"RT dates {rt_dates or ['none']} are weekend/holiday captures")
+        reasons.append(f"RT dates {rt_dates or ['none']} are weekend/holiday captures and excluded")
     if vp_span_minutes < MIN_EMPIRICAL_SPAN_MINUTES:
         reasons.append(f"capture span is {vp_span_minutes:.1f} min (< {MIN_EMPIRICAL_SPAN_MINUTES:.0f} min)")
     if rush_arrival_trips < MIN_EMPIRICAL_RUSH_TRIPS:
         reasons.append(f"{rush_arrival_trips} rush-hour observed trips (< {MIN_EMPIRICAL_RUSH_TRIPS})")
 
     return (
-        "dry_run_calibrated",
+        "schedule_only",
         (
-            "Using Sofia mode & live-congestion-calibrated weekday rush-hour priors ("
+            "Pure official ЦГМ GTFS timetable — zero synthetic delays used ("
             + "; ".join(reasons)
-            + "), enriched with real live occupancy_status and congestion_level telemetry."
+            + ")."
         ),
+        weekday_rt_dates,
     )
 
 
@@ -534,16 +553,50 @@ def run_empirical_etl(
     rush_arrival_trips = int(hybrid_counts[3])
 
     rt_dates = sorted(rt_dates_set)
-    calibration_mode, calibration_reason = _detect_empirical_sufficiency(
+    candidate_weekdays = [ds for ds in rt_dates if is_normal_weekday(ds)]
+    cand_sql = ", ".join(f"'{d}'" for d in candidate_weekdays) if candidate_weekdays else ""
+
+    weekday_vp_span_min = 0.0
+    if has_vp and cand_sql:
+        wspan = con.execute(
+            f"""
+            SELECT COALESCE(SUM(day_span_min), 0.0)
+            FROM (
+                SELECT
+                    CAST(service_date AS VARCHAR) AS sd,
+                    COALESCE(epoch(MAX(fetch_ts_utc)) - epoch(MIN(fetch_ts_utc)), 0.0) / 60.0 AS day_span_min
+                FROM rt_vehicle_positions
+                WHERE NOT COALESCE(is_deleted, FALSE)
+                  AND CAST(service_date AS VARCHAR) IN ({cand_sql})
+                GROUP BY 1
+            )
+            """
+        ).fetchall()[0][0]
+        weekday_vp_span_min = round(float(wspan or 0.0), 2)
+
+    weekday_rush_trips = 0
+    if hybrid_total > 0 and cand_sql:
+        weekday_rush_trips = int(
+            con.execute(
+                f"""
+                SELECT COUNT(DISTINCT CASE WHEN hour_bin IN (7, 8, 9, 17, 18, 19) THEN trip_id END)
+                FROM hybrid_stop_arrivals
+                WHERE CAST(service_date AS VARCHAR) IN ({cand_sql})
+                """
+            ).fetchall()[0][0]
+            or 0
+        )
+
+    calibration_mode, calibration_reason, weekday_rt_dates = _detect_empirical_sufficiency(
         con=con,
         has_vp=has_vp,
         has_tu=has_tu,
-        vp_span_minutes=vp_span_min,
+        vp_span_minutes=weekday_vp_span_min,
         rt_dates=rt_dates,
-        rush_arrival_trips=rush_arrival_trips,
+        rush_arrival_trips=weekday_rush_trips,
     )
 
-    # Aggregate per-route telemetry stats (live crowding, congestion, speed, delay)
+    # Aggregate per-route telemetry stats ONLY from valid non-holiday weekday RT captures
     route_meta_rows = con.execute(
         """
         SELECT route_id, COALESCE(route_short_name, route_id), CAST(route_type AS INTEGER)
@@ -555,10 +608,12 @@ def run_empirical_etl(
         for rid, short, rtype in route_meta_rows
     }
 
+    weekday_sql_list = ", ".join(f"'{d}'" for d in weekday_rt_dates) if weekday_rt_dates else ""
+
     vp_route_map: dict[str, tuple[int, float | None, float, float]] = {}
-    if has_vp:
+    if has_vp and calibration_mode == "empirical_rt" and weekday_sql_list:
         vp_r_rows = con.execute(
-            """
+            f"""
             SELECT
                 route_id,
                 COUNT(*) AS obs,
@@ -579,7 +634,9 @@ def run_empirical_etl(
                     WHEN 4 THEN 1.00
                     ELSE NULL END) AS cong_score
             FROM rt_vehicle_positions
-            WHERE NOT COALESCE(is_deleted, FALSE) AND route_id IS NOT NULL
+            WHERE NOT COALESCE(is_deleted, FALSE)
+              AND route_id IS NOT NULL
+              AND CAST(service_date AS VARCHAR) IN ({weekday_sql_list})
             GROUP BY route_id
             """
         ).fetchall()
@@ -592,9 +649,9 @@ def run_empirical_etl(
             )
 
     delay_route_map: dict[str, tuple[int, float, float, float]] = {}
-    if hybrid_total > 0:
+    if hybrid_total > 0 and calibration_mode == "empirical_rt" and weekday_sql_list:
         d_rows = con.execute(
-            """
+            f"""
             SELECT
                 route_id,
                 COUNT(*) AS obs,
@@ -603,6 +660,7 @@ def run_empirical_etl(
                 PERCENTILE_CONT(0.90) WITHIN GROUP (ORDER BY delay_sec) AS p90_d
             FROM hybrid_stop_arrivals
             WHERE route_id IS NOT NULL
+              AND CAST(service_date AS VARCHAR) IN ({weekday_sql_list})
             GROUP BY route_id
             """
         ).fetchall()
@@ -666,7 +724,7 @@ def run_empirical_etl(
         route_stats=route_stats,
     )
 
-    # Build route-level rush-hour delay priors & segment running-time audits
+    # Build route-level rush-hour delay parameters & segment audits (strictly empirical or exact 0s)
     route_delay_priors = _build_route_delay_priors(
         con=con,
         calibration_mode=calibration_mode,
@@ -677,6 +735,7 @@ def run_empirical_etl(
         con=con,
         calibration_mode=calibration_mode,
         route_delay_priors=route_delay_priors,
+        weekday_rt_dates=weekday_rt_dates,
     )
 
     return ETLResult(
@@ -697,7 +756,11 @@ def _build_route_delay_priors(
     route_stats: dict[str, RouteTelemetryStats],
     delay_route_map: dict[str, tuple[int, float, float, float]],
 ) -> dict[str, RouteDelayPrior]:
-    """Build per-route stochastic rush-hour delay parameters (empirical or calibrated)."""
+    """Build per-route rush-hour delay parameters from REAL empirical RT data only.
+
+    When `calibration_mode == "schedule_only"` (or a route lacks >= 20 real weekday
+    observations), all delay parameters are strictly `0.0` (zero synthetic assumptions).
+    """
     active_route_rows = con.execute(
         """
         WITH trip_spans AS (
@@ -706,8 +769,7 @@ def _build_route_delay_priors(
                 route_id,
                 route_short_name,
                 route_type,
-                COUNT(*) AS n_stops,
-                MAX(arrival_sec) - MIN(departure_sec) AS runtime_s
+                COUNT(*) AS n_stops
             FROM active_stop_times
             GROUP BY trip_id, route_id, route_short_name, route_type
         )
@@ -715,61 +777,38 @@ def _build_route_delay_priors(
             route_id,
             MIN(route_short_name) AS route_short_name,
             MIN(route_type) AS route_type,
-            AVG(n_stops) AS avg_stops,
-            AVG(runtime_s) AS avg_runtime_s
+            AVG(n_stops) AS avg_stops
         FROM trip_spans
         GROUP BY route_id
         ORDER BY route_id
         """
     ).fetchall()
 
-    # Base rush-hour delay priors for Sofia surface modes (when empirical multi-day rush RT is absent)
-    # Metro: high-reliability dedicated underground/elevated rail (zero drift, tiny 15s jitter)
-    # Tram: partly segregated corridors -> moderate drift/jitter
-    # Trolleybus: shared overhead lanes -> higher rush congestion drift
-    # Bus: mixed traffic on Sofia boulevards -> highest rush congestion drift & variance
-    mode_base: dict[int, tuple[float, float]] = {
-        1: (0.0, 15.0),     # Metro
-        0: (55.0, 65.0),    # Tram
-        11: (90.0, 85.0),   # Trolleybus
-        3: (105.0, 95.0),   # Bus
-    }
-
     priors: dict[str, RouteDelayPrior] = {}
-    for rid, short, rtype, avg_stops, avg_runtime_s in active_route_rows:
+    for rid, short, rtype, avg_stops in active_route_rows:
         rid_s = str(rid)
         short_s = str(short)
         rtype_i = int(rtype)
         stops_f = max(float(avg_stops or 15.0), 4.0)
-        runtime_f = max(float(avg_runtime_s or 1500.0), 300.0)
         rstat = route_stats.get(rid_s)
-        cong_score = rstat.congestion_score if rstat else 0.20
-        crowd_mult = rstat.crowding_multiplier if rstat else 1.0
         sample_n = delay_route_map.get(rid_s, (0, 0.0, 0.0, 0.0))[0]
 
-        if rtype_i == 1:
-            mean_d, std_d = 0.0, 15.0
-            drift_per_stop = 0.0
-            src_mode: CalibrationMode = calibration_mode
-        elif calibration_mode == "empirical_rt" and sample_n >= 20:
+        if calibration_mode == "empirical_rt" and rtype_i != 1 and sample_n >= 20:
             _obs, obs_mean, obs_std, _obs_p90 = delay_route_map[rid_s]
             mean_d = max(0.0, min(obs_mean, 480.0))
-            std_d = max(25.0, min(obs_std, 300.0))
+            std_d = max(0.0, min(obs_std, 300.0))
             drift_per_stop = round(mean_d / max(stops_f - 1.0, 1.0), 2)
-            src_mode = "empirical_rt"
+            cong_score = rstat.congestion_score if rstat else 0.0
+            crowd_mult = rstat.crowding_multiplier if rstat else 1.0
+            src_mode: CalibrationMode = "empirical_rt"
         else:
-            base_mu, base_sig = mode_base.get(rtype_i, (95.0, 90.0))
-            # Scale slightly by route exposure (stop count & runtime) and live congestion telemetry
-            exposure_scale = min(1.35, max(0.75, (stops_f / 22.0) ** 0.45))
-            cong_scale = 0.88 + 0.52 * cong_score
-            # If live off-peak delay already exceeded 45s on this route, nudge rush prior upward
-            live_boost = 0.0
-            if rstat and rstat.observed_mean_delay_s is not None and rstat.observed_mean_delay_s > 45.0:
-                live_boost = min(45.0, 0.35 * (rstat.observed_mean_delay_s - 45.0))
-            mean_d = round(base_mu * exposure_scale * cong_scale + live_boost, 1)
-            std_d = round(base_sig * (0.90 + 0.30 * cong_score) * (exposure_scale ** 0.5), 1)
-            drift_per_stop = round(mean_d / max(stops_f - 1.0, 1.0), 2)
-            src_mode = "dry_run_calibrated"
+            # Zero synthetic/assumed delays or holiday telemetry leakage
+            mean_d = 0.0
+            std_d = 0.0
+            drift_per_stop = 0.0
+            cong_score = rstat.congestion_score if (calibration_mode == "empirical_rt" and rstat) else 0.0
+            crowd_mult = rstat.crowding_multiplier if (calibration_mode == "empirical_rt" and rstat) else 1.0
+            src_mode = "schedule_only"
 
         priors[rid_s] = RouteDelayPrior(
             route_id=rid_s,
@@ -781,7 +820,7 @@ def _build_route_delay_priors(
             drift_s_per_stop=drift_per_stop,
             congestion_score=round(cong_score, 3),
             crowding_multiplier=crowd_mult,
-            sample_size=sample_n,
+            sample_size=sample_n if src_mode == "empirical_rt" else 0,
             mode_tag=src_mode,
         )
 
@@ -792,165 +831,77 @@ def _compute_running_time_audit(
     con: duckdb.DuckDBPyConnection,
     calibration_mode: CalibrationMode,
     route_delay_priors: dict[str, RouteDelayPrior],
+    weekday_rt_dates: list[str] | None = None,
 ) -> tuple[list[SegmentRuntimeAudit], list[dict[str, Any]]]:
-    """Compute scheduled vs. empirical/calibrated inter-stop segment runtime realism audit."""
+    """Compute scheduled vs. REAL empirical inter-stop segment runtime audit.
+
+    Returns empty lists whenever `calibration_mode != "empirical_rt"` so no synthetic or
+    assumed running-time delays are ever fabricated.
+    """
+    if calibration_mode != "empirical_rt" or not weekday_rt_dates:
+        return [], []
+
+    weekday_sql_list = ", ".join(f"'{d}'" for d in weekday_rt_dates)
     audits: list[SegmentRuntimeAudit] = []
 
-    if calibration_mode == "empirical_rt":
-        rows = con.execute(
-            """
-            WITH seg_obs AS (
-                SELECT
-                    h1.route_id,
-                    COALESCE(t.direction_id, 0) AS direction_id,
-                    h1.stop_id AS from_stop_id,
-                    h2.stop_id AS to_stop_id,
-                    h1.hour_bin,
-                    (h2.sched_arrival_sec - h1.sched_arrival_sec) AS sched_seg_s,
-                    (h2.actual_arrival_sec - h1.actual_arrival_sec) AS emp_seg_s
-                FROM hybrid_stop_arrivals h1
-                JOIN hybrid_stop_arrivals h2
-                  ON h2.service_date = h1.service_date
-                 AND h2.trip_id = h1.trip_id
-                 AND h2.stop_sequence = h1.stop_sequence + 1
-                LEFT JOIN active_trips t ON t.trip_id = h1.trip_id
-                WHERE (h2.sched_arrival_sec - h1.sched_arrival_sec) BETWEEN 15 AND 1200
-                  AND (h2.actual_arrival_sec - h1.actual_arrival_sec) BETWEEN 10 AND 1800
-            )
+    rows = con.execute(
+        f"""
+        WITH seg_obs AS (
             SELECT
-                o.route_id,
-                COALESCE(r.route_short_name, o.route_id) AS route_short_name,
-                CAST(COALESCE(r.route_type, 3) AS INTEGER) AS route_type,
-                o.direction_id,
-                o.from_stop_id,
-                o.to_stop_id,
-                s1.stop_name_bg,
-                s1.stop_name_en,
-                s2.stop_name_bg,
-                s2.stop_name_en,
-                o.hour_bin,
-                AVG(o.sched_seg_s) AS avg_sched_s,
-                AVG(o.emp_seg_s) AS avg_emp_s,
-                AVG(o.emp_seg_s - o.sched_seg_s) AS avg_delta_s,
-                PERCENTILE_CONT(0.90) WITHIN GROUP (ORDER BY o.emp_seg_s - o.sched_seg_s) AS p90_delta_s,
-                COUNT(*) AS n_obs
-            FROM seg_obs o
-            LEFT JOIN routes r ON r.route_id = o.route_id
-            LEFT JOIN stops_enriched s1 ON s1.stop_id = o.from_stop_id
-            LEFT JOIN stops_enriched s2 ON s2.stop_id = o.to_stop_id
-            GROUP BY 1,2,3,4,5,6,7,8,9,10,11
-            HAVING COUNT(*) >= 3
-            ORDER BY avg_delta_s DESC
-            LIMIT 250
-            """
-        ).fetchall()
+                h1.route_id,
+                COALESCE(t.direction_id, 0) AS direction_id,
+                h1.stop_id AS from_stop_id,
+                h2.stop_id AS to_stop_id,
+                h1.hour_bin,
+                (h2.sched_arrival_sec - h1.sched_arrival_sec) AS sched_seg_s,
+                (h2.actual_arrival_sec - h1.actual_arrival_sec) AS emp_seg_s
+            FROM hybrid_stop_arrivals h1
+            JOIN hybrid_stop_arrivals h2
+              ON h2.service_date = h1.service_date
+             AND h2.trip_id = h1.trip_id
+             AND h2.stop_sequence = h1.stop_sequence + 1
+            LEFT JOIN active_trips t ON t.trip_id = h1.trip_id
+            WHERE CAST(h1.service_date AS VARCHAR) IN ({weekday_sql_list})
+              AND (h2.sched_arrival_sec - h1.sched_arrival_sec) BETWEEN 15 AND 1200
+              AND (h2.actual_arrival_sec - h1.actual_arrival_sec) BETWEEN 10 AND 1800
+        )
+        SELECT
+            o.route_id,
+            COALESCE(r.route_short_name, o.route_id) AS route_short_name,
+            CAST(COALESCE(r.route_type, 3) AS INTEGER) AS route_type,
+            o.direction_id,
+            o.from_stop_id,
+            o.to_stop_id,
+            s1.stop_name_bg,
+            s1.stop_name_en,
+            s2.stop_name_bg,
+            s2.stop_name_en,
+            o.hour_bin,
+            AVG(o.sched_seg_s) AS avg_sched_s,
+            AVG(o.emp_seg_s) AS avg_emp_s,
+            AVG(o.emp_seg_s - o.sched_seg_s) AS avg_delta_s,
+            PERCENTILE_CONT(0.90) WITHIN GROUP (ORDER BY o.emp_seg_s - o.sched_seg_s) AS p90_delta_s,
+            COUNT(*) AS n_obs
+        FROM seg_obs o
+        LEFT JOIN routes r ON r.route_id = o.route_id
+        LEFT JOIN stops_enriched s1 ON s1.stop_id = o.from_stop_id
+        LEFT JOIN stops_enriched s2 ON s2.stop_id = o.to_stop_id
+        GROUP BY 1,2,3,4,5,6,7,8,9,10,11
+        HAVING COUNT(*) >= 3
+        ORDER BY avg_delta_s DESC
+        LIMIT 250
+        """
+    ).fetchall()
 
-        for row in rows:
-            sched_s = round(float(row[11]), 1)
-            emp_s = round(float(row[12]), 1)
-            delta_s = round(float(row[13]), 1)
-            p90_d = round(float(row[14]), 1)
-            systematic = delta_s >= 15.0 and (delta_s / max(sched_s, 30.0)) >= 0.15
-            audits.append(
-                SegmentRuntimeAudit(
-                    route_id=str(row[0]),
-                    route_short_name=str(row[1]),
-                    mode=route_type_to_mode(int(row[2])),
-                    direction_id=int(row[3]),
-                    from_stop_id=str(row[4]),
-                    to_stop_id=str(row[5]),
-                    from_stop_name_bg=str(row[6] or row[4]),
-                    from_stop_name_en=str(row[7] or row[4]),
-                    to_stop_name_bg=str(row[8] or row[5]),
-                    to_stop_name_en=str(row[9] or row[5]),
-                    hour_bin=int(row[10]),
-                    scheduled_sec=sched_s,
-                    empirical_sec=emp_s,
-                    delta_sec=delta_s,
-                    p90_delta_sec=p90_d,
-                    n_observations=int(row[15]),
-                    systematic_drift=systematic,
-                    mode_tag="empirical_rt",
-                )
-            )
-    else:
-        # Calibrated dry-run segment audit: inspect actual scheduled rush-hour segments on Sofia's
-        # surface routes and identify tight-scheduled / high-congestion segments where rush-hour
-        # delay drift accumulates.
-        seg_rows = con.execute(
-            """
-            WITH rush_segs AS (
-                SELECT
-                    s1.route_id,
-                    s1.route_short_name,
-                    s1.route_type,
-                    s1.direction_id,
-                    s1.stop_id AS from_stop_id,
-                    s2.stop_id AS to_stop_id,
-                    s1.stop_name_bg AS from_bg,
-                    s1.stop_name_en AS from_en,
-                    s2.stop_name_bg AS to_bg,
-                    s2.stop_name_en AS to_en,
-                    CAST(FLOOR(s1.departure_sec / 3600.0) AS INTEGER) AS hour_bin,
-                    (s2.arrival_sec - s1.departure_sec) AS sched_seg_s,
-                    6371000.0 * 2.0 * ASIN(SQRT(
-                        POWER(SIN(RADIANS(s2.stop_lat - s1.stop_lat) / 2.0), 2)
-                        + COS(RADIANS(s1.stop_lat)) * COS(RADIANS(s2.stop_lat))
-                        * POWER(SIN(RADIANS(s2.stop_lon - s1.stop_lon) / 2.0), 2)
-                    )) AS dist_m
-                FROM active_stop_times s1
-                JOIN active_stop_times s2
-                  ON s2.trip_id = s1.trip_id AND s2.stop_sequence = s1.stop_sequence + 1
-                WHERE s1.route_type != 1
-                  AND (
-                      s1.departure_sec BETWEEN 27000 AND 34200
-                      OR s1.departure_sec BETWEEN 61200 AND 70200
-                  )
-                  AND (s2.arrival_sec - s1.departure_sec) BETWEEN 30 AND 900
-            )
-            SELECT
-                route_id,
-                route_short_name,
-                route_type,
-                direction_id,
-                from_stop_id,
-                to_stop_id,
-                MIN(from_bg) AS from_bg,
-                MIN(from_en) AS from_en,
-                MIN(to_bg) AS to_bg,
-                MIN(to_en) AS to_en,
-                8 AS hour_bin,
-                AVG(sched_seg_s) AS avg_sched_s,
-                AVG(dist_m) AS avg_dist_m,
-                COUNT(*) AS n_trips
-            FROM rush_segs
-            GROUP BY 1,2,3,4,5,6
-            HAVING COUNT(*) >= 6
-            """
-        ).fetchall()
-
-        scored_segments: list[tuple[float, SegmentRuntimeAudit]] = []
-        for row in seg_rows:
-            rid = str(row[0])
-            prior = route_delay_priors.get(rid)
-            if prior is None:
-                continue
-            sched_s = float(row[11])
-            dist_m = max(float(row[12] or 0.0), 100.0)
-            # Implied scheduled segment speed (km/h); very aggressive scheduled speeds (>24 km/h
-            # on urban surface buses/trolleys) experience heavier rush-hour runtime overrun.
-            sched_kmh = (dist_m / max(sched_s, 1.0)) * 3.6
-            aggressiveness = max(0.0, (sched_kmh - 19.0) / 18.0)
-            seg_share = max(0.06, min(0.28, sched_s / 600.0))
-            est_delta = round(
-                prior.drift_s_per_stop * (1.0 + 1.4 * aggressiveness) * (1.0 + 0.6 * prior.congestion_score)
-                + 8.0 * aggressiveness * seg_share * 4.0,
-                1,
-            )
-            est_p90 = round(est_delta * 1.9 + 6.0, 1)
-            systematic = est_delta >= 12.0 and (est_delta / max(sched_s, 30.0)) >= 0.10
-            audit = SegmentRuntimeAudit(
-                route_id=rid,
+    for row in rows:
+        sched_s = round(float(row[11]), 1)
+        emp_s = round(float(row[12]), 1)
+        delta_s = round(float(row[13]), 1)
+        p90_d = round(float(row[14]), 1)
+        systematic = delta_s >= 15.0 and (delta_s / max(sched_s, 30.0)) >= 0.15
+        audits.append(
+            SegmentRuntimeAudit(
+                route_id=str(row[0]),
                 route_short_name=str(row[1]),
                 mode=route_type_to_mode(int(row[2])),
                 direction_id=int(row[3]),
@@ -961,23 +912,20 @@ def _compute_running_time_audit(
                 to_stop_name_bg=str(row[8] or row[5]),
                 to_stop_name_en=str(row[9] or row[5]),
                 hour_bin=int(row[10]),
-                scheduled_sec=round(sched_s, 1),
-                empirical_sec=round(sched_s + est_delta, 1),
-                delta_sec=est_delta,
-                p90_delta_sec=est_p90,
-                n_observations=int(row[13]),
+                scheduled_sec=sched_s,
+                empirical_sec=emp_s,
+                delta_sec=delta_s,
+                p90_delta_sec=p90_d,
+                n_observations=int(row[15]),
                 systematic_drift=systematic,
-                mode_tag="dry_run_calibrated",
+                mode_tag="empirical_rt",
             )
-            scored_segments.append((est_delta, audit))
+        )
 
-        scored_segments.sort(key=lambda item: item[0], reverse=True)
-        audits = [item[1] for item in scored_segments[:250]]
-
-    # Summarize top routes with systematic rush-hour delay drift
+    # Summarize top routes with real empirically observed rush-hour delay drift
     flagged_routes: list[dict[str, Any]] = []
     for prior in sorted(
-        (p for p in route_delay_priors.values() if p.route_type != 1),
+        (p for p in route_delay_priors.values() if p.route_type != 1 and p.mode_tag == "empirical_rt"),
         key=lambda p: p.mean_delay_s,
         reverse=True,
     )[:25]:

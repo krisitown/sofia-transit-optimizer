@@ -58,7 +58,10 @@ def test_optimizer_strictly_improves_out_of_sample_and_preserves_zero_new_buses(
             cpsat_time_limit_s=3.0,
         )
 
-        # 1) Strict Zero-New-Bus & 1-minute AM/PM Regime invariants
+        # 1) Strict Zero-New-Bus, 1-minute AM/PM Regime, & Zero-Dummy-Data invariants
+        assert opt.calibration_mode == "schedule_only"
+        assert opt.train_scenarios == 0 and opt.val_scenarios == 0
+        assert opt.runtime_recalibration == []
         proof = opt.fleet_neutral_proof
         assert proof.verified is True
         assert proof.regime_mode == "am_pm_independent_midday_untouched"
@@ -295,7 +298,6 @@ def test_independent_am_pm_shifts_solve_opposite_rush_misalignments(tmp_path: Pa
         [
             "from_stop_id,to_stop_id,from_route_id,to_route_id,from_trip_id,to_trip_id,transfer_type,min_transfer_time",
             "M100,B100,,,,,2,90",
-            "B100,M100,,,,,2,90",
         ]
     )
     calendar_dates_csv = "service_id,date,exception_type\nWD,20270104,1\n"
@@ -314,16 +316,16 @@ def test_independent_am_pm_shifts_solve_opposite_rush_misalignments(tmp_path: Pa
         add_trip(f"M1_{idx}", "M1", f"BM1_{idx % 4}", "M1_0", [("M100", t0), ("M101", t0 + 300)])
 
     # Bus 50 every 12 min with OPPOSITE misalignments in AM vs PM, plenty of 27-min block layover:
-    # - AM (07:00..10:00): Bus 50 departs at M1 + 0s (walk=90s -> misses M1 by 90s! Needs +2..+3 min!)
+    # - AM (07:00..10:00): Bus 50 departs at M1 + 0s (walk=90s -> misses M1 by 90s! Needs +2 min!)
     # - Midday (10:36..15:36): Bus 50 departs at M1 + 300s (must stay strictly untouched!)
-    # - PM (16:36..20:24): Bus 50 departs at M1 + 480s (waits 6.5 min after M1! Needs -4..-5 min!)
+    # - PM (16:36..20:24): Bus 50 departs at M1 + 360s (waits 4.5 min after M1! Uniquely needs -4 min!)
     for idx, t0 in enumerate(range(7 * 3600, 20 * 3600 + 1800, 720)):
         if t0 < 10 * 3600:
-            offset = 0      # AM: leaves 90s too early -> optimal shift > 0
+            offset = 0      # AM: leaves 90s too early -> uniquely optimal shift = +120s (> 0)
         elif t0 < 16 * 3600:
             offset = 300    # Midday: untouched
         else:
-            offset = 480    # PM: leaves 6.5m after walk -> optimal shift < 0
+            offset = 360    # PM: leaves 4.5m after walk -> uniquely optimal shift = -240s (< 0)
         dep = t0 + offset
         add_trip(f"A50_{idx}", "A50", f"BA50_{idx % 4}", "A50_0", [("B100", dep), ("B101", dep + 420)])
 

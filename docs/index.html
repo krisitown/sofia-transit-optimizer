@@ -71,16 +71,16 @@
         <div class="kpi-cell">
           <div class="kpi-label">Нужни нови автобуси или шофьори</div>
           <div class="kpi-value good mono" id="kpiExtraVehicles">0</div>
-          <div class="kpi-sub" id="kpiFleetSub">640 → 637 пикови превозни средства · Метро М1–М4 без промяна</div>
+          <div class="kpi-sub" id="kpiFleetSub">640 → 636 пикови превозни средства · Метро М1–М4 без промяна</div>
         </div>
         <div class="kpi-cell">
           <div class="kpi-label">Най-голямо съкращаване на чакането</div>
-          <div class="kpi-value good mono" id="kpiBestHub">-48.7%</div>
-          <div class="kpi-sub" id="kpiBestHubSub">Витоша: Трамвай 13 → Трамвай 15 (от 11.5 на 5.9 мин)</div>
+          <div class="kpi-value good mono" id="kpiBestHub">-50.0%</div>
+          <div class="kpi-sub" id="kpiBestHubSub">България: Тролей 9 → Тролей 8 (от 11.0 на 5.5 мин)</div>
         </div>
         <div class="kpi-cell">
           <div class="kpi-label">По-малко струпване по булевардите</div>
-          <div class="kpi-value good mono" id="kpiCorridorCut">-20.7%</div>
+          <div class="kpi-value good mono" id="kpiCorridorCut">-23.9%</div>
           <div class="kpi-sub" id="kpiCorridorSub">По-равномерни интервали в 36 натоварени булеварда</div>
         </div>
       </div>
@@ -202,7 +202,7 @@
           </div>
           <div class="field">
             <label for="checkerSearch">Търси спирка или линия</label>
-            <input id="checkerSearch" type="search" placeholder="напр. Васил Левски, Трамвай 15, М1, Бели Дунав..." />
+            <input id="checkerSearch" type="search" placeholder="напр. България, Сливница, Трамвай 11, М1..." />
           </div>
           <div class="field">
             <label for="checkerHub">Транспортен възел</label>
@@ -220,12 +220,12 @@
       </div>
     </section>
 
-    <!-- СЕКЦИЯ 4: ДОКАЗАТЕЛСТВО ЗА 0 НОВИ АВТОБУСА И РЕАЛИСТИЧНИ ВРЕМЕНА -->
+    <!-- СЕКЦИЯ 4: ДОКАЗАТЕЛСТВО ЗА 0 НОВИ АВТОБУСА И РЕАЛНИ GPS ДАННИ -->
     <section id="proof-section" aria-labelledby="proofHeading">
       <div class="section-header">
         <div>
           <h2 id="proofHeading" class="section-title">Как гарантираме: 0 нови автобуса и 0 нови шофьори</h2>
-          <p class="section-subtitle">Техническа проверка върху всички 16 280 дневни курса на ЦГМ и реалистично времепътуване в рамките на съществуващия престой на крайните спирки.</p>
+          <p class="section-subtitle">Техническа проверка върху всички 16 280 дневни курса на ЦГМ — без измислени данни и без симулирани закъснения.</p>
         </div>
       </div>
 
@@ -237,8 +237,8 @@
 
           <div class="chart-block" style="margin-top: 16px;">
             <div class="chart-header">
-              <h4 class="chart-title">Източник и актуалност на данните</h4>
-              <span id="rtJoinBadge" class="chart-note">100.0% съвпадение с GTFS</span>
+              <h4 class="chart-title">Източник и чистота на данните</h4>
+              <span id="rtJoinBadge" class="chart-note">0% симулирани данни</span>
             </div>
             <p class="inspector-sub" id="rtSummaryText"></p>
             <div class="telemetry-bar" id="occupancyBar" aria-label="Разпределение на заетостта на превозните средства"></div>
@@ -246,12 +246,16 @@
           </div>
         </div>
 
-        <div class="policy-surface">
-          <div style="padding: 14px 16px 10px; border-bottom: 1px solid var(--border-hairline);">
-            <h3 class="chart-title" style="font-size: 14.5px; margin: 0 0 2px;">Линии с нереалистично бързо разписание в час пик</h3>
-            <p class="inspector-sub" style="margin: 0;">Добавянето на 2–3 мин реалистично време може да се поеме от сегашния престой на крайната спирка — без нови автобуси.</p>
+        <div class="policy-surface" id="runtimePanel">
+          <div style="padding: 14px 16px 10px; border-bottom: 1px solid var(--border-hairline); display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+            <div>
+              <h3 class="chart-title" style="font-size: 14.5px; margin: 0 0 2px;">Линии с нереалистично бързо разписание в час пик</h3>
+              <p class="inspector-sub" id="runtimePanelSub" style="margin: 0;">Измерва се единствено от реални делнични GPS записи (без симулирани закъснения).</p>
+            </div>
+            <span id="runtimeModeBadge" class="delta-badge warn" style="display:none;"></span>
           </div>
-          <div class="table-scroll">
+          <div id="runtimePendingBox" class="runtime-pending-box" style="display:none;"></div>
+          <div class="table-scroll" id="runtimeTableWrap">
             <table class="data-table" id="runtimeTable">
               <thead>
                 <tr>
@@ -275,7 +279,7 @@
       <div>
         Отворени данни: Център за градска мобилност (ЦГМ) GTFS &amp; GTFS-RT (CC BY 4.0) · Карта © OpenStreetMap.
       </div>
-      <div class="mono" id="footerMeta">Фаза 1 Демонстрация</div>
+      <div class="mono" id="footerMeta">Само официално разписание</div>
     </div>
   </footer>
 

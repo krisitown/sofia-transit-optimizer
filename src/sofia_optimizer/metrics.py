@@ -367,14 +367,15 @@ def generate_correlated_route_delays(
             continue
 
         prior = route_priors.get(rid)
-        if prior is None:
-            mu, sigma, rtype = 90.0, 85.0, 3
-        else:
-            mu, sigma, rtype = prior.mean_delay_s, prior.std_delay_s, prior.route_type
+        if prior is None or (prior.mean_delay_s == 0.0 and prior.std_delay_s == 0.0):
+            result[rid] = np.zeros((n_trips, n_scenarios), dtype=np.float32)
+            continue
+
+        mu, sigma, rtype = prior.mean_delay_s, prior.std_delay_s, prior.route_type
 
         if rtype == 1:
-            # Metro: high-reliability dedicated rail anchor
-            raw = rng.normal(0.0, max(sigma, 10.0), size=(n_trips, n_scenarios)).astype(np.float32)
+            # Metro: high-reliability dedicated rail anchor (only when empirical sigma > 0)
+            raw = rng.normal(0.0, sigma, size=(n_trips, n_scenarios)).astype(np.float32)
             result[rid] = np.clip(raw, -45.0, 60.0)
             continue
 

@@ -652,12 +652,13 @@ def audit_transfers(
         route_zone_map.setdefault(c["from_route_id"], hub_id_to_zone.get(c["hub_id"], 0))
         route_zone_map.setdefault(c["to_route_id"], hub_id_to_zone.get(c["hub_id"], 0))
 
+    eff_scenarios = 1 if etl.calibration_mode == "schedule_only" else audit_scenarios
     delay_tensors = generate_correlated_route_delays(
         route_ids=involved_routes,
         route_priors=etl.route_delay_priors,
         trip_counts=max_trips_per_route,
         route_zone_map=route_zone_map,
-        n_scenarios=audit_scenarios,
+        n_scenarios=eff_scenarios,
         seed=seed,
     )
 
@@ -997,12 +998,13 @@ def audit_corridors(
             route_zone_map.setdefault(rid, c_idx)
             max_dep_per_route[rid] = max(max_dep_per_route[rid], len(dep_index.get((ac, rid, did), [])))
 
+    eff_scenarios = 1 if etl.calibration_mode == "schedule_only" else audit_scenarios
     delay_tensors = generate_correlated_route_delays(
         route_ids=all_corr_rids,
         route_priors=etl.route_delay_priors,
         trip_counts=max_dep_per_route,
         route_zone_map=route_zone_map,
-        n_scenarios=audit_scenarios,
+        n_scenarios=eff_scenarios,
         seed=seed,
     )
 

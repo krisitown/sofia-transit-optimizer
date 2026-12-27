@@ -262,7 +262,7 @@ export function renderWaitComparison(svgEl, transfer) {
     html += `<text x="${(xLabel + wa + 6).toFixed(1)}" y="${y + 21}" fill="${afterColor}" font-size="11" font-weight="600" font-family="JetBrains Mono, monospace">${r.after.toFixed(1)} мин</text>`;
   });
 
-  html += `<g transform="translate(${xLabel}, ${H - 6})" font-size="11" fill="#525A65">
+  html += `<g transform="translate(0, ${H - 6})" font-size="11" fill="#525A65">
     <rect x="0" y="-8" width="10" height="7" rx="1.5" fill="#BEB7AA" />
     <text x="14" y="0">Как е СЕГА (ЦГМ)</text>
     <rect x="136" y="-8" width="10" height="7" rx="1.5" fill="#16794B" />

@@ -74,10 +74,15 @@ def audit(
         "auto-weekday", "--date", help="Target service date YYYY-MM-DD or 'auto-weekday'"
     ),
     scenarios: int = typer.Option(
-        250, "--scenarios", min=50, max=5000, help="Monte Carlo scenarios for stochastic wait audit"
+        250, "--scenarios", min=50, max=5000, help="Monte Carlo scenarios when empirical weekday RT data is present"
     ),
     max_transfers: int = typer.Option(
         260, "--max-transfers", min=20, max=2000, help="Maximum hub transfer pairs to audit"
+    ),
+    require_empirical_rt: bool = typer.Option(
+        False,
+        "--require-empirical-rt",
+        help="Fail loudly if real non-holiday weekday rush-hour GTFS-RT data is missing or insufficient",
     ),
     out: Path = typer.Option(Path("outputs"), "--out", help="Output directory for JSON audit report"),
 ) -> None:
@@ -99,6 +104,10 @@ def audit(
         )
         _print_rt_summary(etl_res)
 
+        if require_empirical_rt and etl_res.calibration_mode != "empirical_rt":
+            console.print(f"[bold red]ERROR:[/bold red] --require-empirical-rt set, but {etl_res.rt_telemetry.calibration_reason}")
+            raise typer.Exit(code=2)
+
         audit_res = run_full_audit(
             con=con,
             etl=etl_res,
@@ -112,19 +121,19 @@ def audit(
 
         sm = audit_res.summary_metrics
         console.print(
-            f"\n[bold cyan]Audit Summary ({svc_iso})[/bold cyan]: "
+            f"\n[bold cyan]Audit Summary ({svc_iso}, {etl_res.calibration_mode})[/bold cyan]: "
             f"{sm['hubs_audited']} hubs ({sm['metro_hubs_audited']} Metro), "
             f"{sm['transfer_pairs_audited']} transfer pairs, {sm['corridors_audited']} joint corridors"
         )
         console.print(
             f"  Weighted rush transfer wait: scheduled={sm['weighted_scheduled_wait_s']:.1f}s | "
-            f"stochastic mean={sm['weighted_stochastic_mean_wait_s']:.1f}s | "
+            f"evaluated mean={sm['weighted_stochastic_mean_wait_s']:.1f}s | "
             f"P90={sm['weighted_stochastic_p90_wait_s']:.1f}s | "
             f"near-miss={100.0 * sm['weighted_near_miss_rate']:.1f}%"
         )
         console.print(
             f"  Weighted joint-corridor EWT: scheduled={sm['weighted_scheduled_corridor_ewt_s']:.1f}s | "
-            f"stochastic={sm['weighted_stochastic_corridor_ewt_s']:.1f}s | "
+            f"evaluated={sm['weighted_stochastic_corridor_ewt_s']:.1f}s | "
             f"clumping={100.0 * sm['weighted_corridor_clumping_index']:.1f}%"
         )
         console.print(f"\n[bold green]Wrote audit report[/bold green]: {out_path}")
@@ -144,7 +153,7 @@ def optimize(
         "auto-weekday", "--date", help="Target service date YYYY-MM-DD or 'auto-weekday'"
     ),
     scenarios: int = typer.Option(
-        500, "--scenarios", min=50, max=5000, help="Correlated Monte Carlo scenarios (train & held-out val each)"
+        500, "--scenarios", min=50, max=5000, help="Correlated Monte Carlo scenarios (used only when empirical weekday RT exists)"
     ),
     max_transfers: int = typer.Option(
         260, "--max-transfers", min=20, max=2000, help="Maximum hub transfer pairs to include"
@@ -152,9 +161,14 @@ def optimize(
     cpsat_seconds: float = typer.Option(
         6.0, "--cpsat-seconds", min=1.0, max=60.0, help="Time limit for Stage 1 OR-Tools CP-SAT warm-start"
     ),
+    require_empirical_rt: bool = typer.Option(
+        False,
+        "--require-empirical-rt",
+        help="Fail loudly if real non-holiday weekday rush-hour GTFS-RT data is missing or insufficient",
+    ),
     out: Path = typer.Option(Path("outputs"), "--out", help="Output directory for showcase bundle & GTFS patch"),
 ) -> None:
-    """Run full Phase 1 pipeline: ETL -> Audit -> CP-SAT + Monte Carlo Optimizer -> Exports."""
+    """Run full Phase 1 pipeline: ETL -> Audit -> CP-SAT + Empirical Optimizer -> Exports."""
     if data_dir is None and gtfs_zip is None:
         raise typer.BadParameter("Provide either --data-dir or --gtfs-zip.")
 
@@ -171,6 +185,10 @@ def optimize(
             data_dir=data_dir,
         )
         _print_rt_summary(etl_res)
+
+        if require_empirical_rt and etl_res.calibration_mode != "empirical_rt":
+            console.print(f"[bold red]ERROR:[/bold red] --require-empirical-rt set, but {etl_res.rt_telemetry.calibration_reason}")
+            raise typer.Exit(code=2)
 
         audit_res = run_full_audit(
             con=con,
@@ -197,7 +215,12 @@ def optimize(
 
         # Print concise executive table
         hg = opt_res.headline_gains
-        table = Table(title=f"Sofia Zero-Budget Optimization — Out-of-Sample ({svc_iso}, N_val={scenarios})")
+        mode_desc = (
+            f"Empirical RT, N_val={opt_res.val_scenarios}"
+            if opt_res.calibration_mode == "empirical_rt"
+            else "Pure Official GTFS Schedule, 0 synthetic delays"
+        )
+        table = Table(title=f"Sofia Zero-Budget Optimization ({svc_iso} · {mode_desc})")
         table.add_column("Metric", style="bold")
         table.add_column("Baseline", justify="right")
         table.add_column("Optimized (0 Extra Buses)", justify="right", style="green")
@@ -233,12 +256,13 @@ def optimize(
             f"{hg['corridor_sched_ewt_after_s']:.1f}s",
             f"-{hg['corridor_sched_ewt_reduction_pct']:.1f}%",
         )
-        table.add_row(
-            "Corridor Stochastic EWT",
-            f"{hg['corridor_stoch_ewt_before_s']:.1f}s",
-            f"{hg['corridor_stoch_ewt_after_s']:.1f}s",
-            f"-{hg['corridor_stoch_ewt_reduction_pct']:.1f}%",
-        )
+        if opt_res.calibration_mode == "empirical_rt":
+            table.add_row(
+                "Corridor Stochastic EWT",
+                f"{hg['corridor_stoch_ewt_before_s']:.1f}s",
+                f"{hg['corridor_stoch_ewt_after_s']:.1f}s",
+                f"-{hg['corridor_stoch_ewt_reduction_pct']:.1f}%",
+            )
         table.add_row(
             "Extra Vehicles Required",
             "0",
@@ -256,7 +280,8 @@ def optimize(
         )
         console.print(
             f"\n[bold]Solver[/bold]: CP-SAT ({opt_res.cpsat_status}, {opt_res.cpsat_solve_time_s:.2f}s) -> "
-            f"Stochastic MC ({opt_res.stochastic_solve_time_s:.2f}s) | "
+            f"Refinement ({opt_res.stochastic_solve_time_s:.2f}s) | "
+            f"Mode: {opt_res.calibration_mode} | "
             f"Regime: AM/PM 60s (Midday 0m) | "
             f"Routes shifted: {fp.routes_shifted_count} (AM={fp.routes_shifted_am_count}, PM={fp.routes_shifted_pm_count}) | "
             f"Min transition layover: {lay_str} | "

@@ -76,8 +76,8 @@ def test_empirical_etl_hybrid_arrivals_and_telemetry(mini_sofia_data_dir: Path) 
             data_dir=mini_sofia_data_dir,
         )
 
-        # Short weekend capture -> must gracefully report dry_run_calibrated
-        assert etl.calibration_mode == "dry_run_calibrated"
+        # Short weekend capture -> MUST stay strictly schedule_only with ZERO synthetic delays/audits!
+        assert etl.calibration_mode == "schedule_only"
         assert etl.rt_telemetry.has_realtime_data is True
         assert etl.rt_telemetry.vp_rows == 2
         assert etl.rt_telemetry.occupancy_populated_pct == 100.0
@@ -89,9 +89,34 @@ def test_empirical_etl_hybrid_arrivals_and_telemetry(mini_sofia_data_dir: Path) 
         assert etl.rt_telemetry.hybrid_arrival_events_tu_fallback == 1
         assert etl.rt_telemetry.hybrid_arrival_events_total == 2
 
-        # Live crowding from A72 should elevate its crowding_multiplier above 1.0
-        assert etl.route_delay_priors["A72"].crowding_multiplier > 1.15
-        # Metro M2 must have zero mean delay prior
-        assert etl.route_delay_priors["M2"].mean_delay_s == 0.0
+        # Zero dummy/synthetic data leakage: all route priors must be exact 0.0 and audits empty!
+        for prior in etl.route_delay_priors.values():
+            assert prior.mode_tag == "schedule_only"
+            assert prior.mean_delay_s == 0.0
+            assert prior.std_delay_s == 0.0
+            assert prior.drift_s_per_stop == 0.0
+            assert prior.crowding_multiplier == 1.0
+            assert prior.sample_size == 0
+        assert etl.segment_audits == []
+        assert etl.flagged_drift_routes == []
     finally:
         con.close()
+
+
+def test_holiday_and_weekend_exclusion_guard() -> None:
+    from sofia_optimizer.etl import is_normal_weekday
+
+    # December Christmas/New Year holidays and weekends MUST be excluded from weekday research
+    assert is_normal_weekday("2026-12-24") is False
+    assert is_normal_weekday("2026-12-25") is False
+    assert is_normal_weekday("2026-12-27") is False  # Sunday
+    assert is_normal_weekday("2026-12-28") is False  # Christmas holiday
+    assert is_normal_weekday("2026-12-31") is False  # New Year's Eve
+    assert is_normal_weekday("2027-01-01") is False  # New Year's Day
+    assert is_normal_weekday("2027-01-02") is False  # Saturday / Holiday
+    assert is_normal_weekday("2027-01-03") is False  # Sunday
+    # Post-holiday normal weekdays MUST be accepted
+    assert is_normal_weekday("2027-01-04") is True   # Monday
+    assert is_normal_weekday("2027-01-05") is True   # Tuesday
+    assert is_normal_weekday("2027-01-08") is True   # Friday
+
