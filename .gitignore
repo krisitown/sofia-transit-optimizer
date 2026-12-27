@@ -1,0 +1,31 @@
+# Python / virtual environments
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Generated outputs & local transit datasets (never commit raw GTFS/Parquet or run artifacts)
+outputs/
+data/
+scratch/
+*.zip
+*.parquet
+*.pb
+*.duckdb
+*.duckdb.wal
+*.sqlite
+*.db
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+*.swp
+*.log

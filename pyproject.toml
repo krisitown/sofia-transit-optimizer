@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=77.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sofia-transit-optimizer"
+version = "0.1.0"
+description = "Phase 1 Zero-Budget Timetable Optimizer for Sofia, Bulgaria public transport (ЦГМ open GTFS & GTFS-RT)"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "MIT"
+authors = [{ name = "Sofia Transit Optimizer Maintainers" }]
+keywords = ["gtfs", "gtfs-rt", "sofia", "transit", "timetable-optimization", "cp-sat", "monte-carlo", "duckdb"]
+dependencies = [
+    "duckdb>=1.1.0",
+    "pyarrow>=17.0.0",
+    "numpy>=2.0.0",
+    "scipy>=1.14.0",
+    "ortools>=9.11.0",
+    "pydantic>=2.9.0",
+    "typer>=0.12.0",
+    "tzdata>=2024.1",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+]
+
+[project.scripts]
+sofia-opt = "sofia_optimizer.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
