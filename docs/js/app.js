@@ -1,14 +1,25 @@
 /**
- * Main controller for Sofia Transfer Pulse static showcase.
+ * Main controller for Sofia Transfer Pulse (100% Bulgarian).
  * Loads precomputed real Sofia GTFS + Monte Carlo optimization bundle.
  */
 
 import { renderCorridorStrip, renderTransferTimeline, renderWaitComparison } from "./charts.js";
-import { fmtMinShort, fmtShift, I18N, modeClass, pickName, t } from "./i18n.js";
+import {
+  bgRouteLabel,
+  fmtIntBg,
+  fmtMinBg,
+  fmtShiftBg,
+  fmtWindowBg,
+  formatBgPlace,
+  localizeActionBg,
+  localizeMetricBg,
+  localizeQuickWinTitleBg,
+  modeClass,
+  ROOT_CAUSES_BG,
+} from "./i18n.js";
 import { SofiaPulseMap } from "./map.js";
 
 const state = {
-  lang: "en",
   scenario: "baseline", // 'baseline' | 'optimized'
   windowFilter: "ALL",  // 'ALL' | 'AM_RUSH' | 'PM_RUSH'
   layerMode: "both",    // 'both' | 'hubs' | 'corridors'
@@ -72,64 +83,40 @@ function computeDisplayHubs(windowFilter) {
     .filter(Boolean);
 }
 
-function applyStaticTranslations() {
-  document.documentElement.lang = state.lang;
-  document.querySelectorAll("[data-i18n]").forEach((node) => {
-    const key = node.getAttribute("data-i18n");
-    node.textContent = t(state.lang, key);
-  });
-  const searchEl = el("checkerSearch");
-  if (searchEl) {
-    searchEl.placeholder =
-      state.lang === "bg"
-        ? "напр. Васил Левски, Tram 15, M1, Бели Дунав..."
-        : "e.g. Vasil Levski, Tram 15, M1, Beli Dunav...";
-  }
-}
-
 function renderMasthead() {
   const { metadata, headline_gains: g, fleet_neutral_proof: fp } = state.bundle;
-  const lang = state.lang;
 
-  el("metaServiceDate").textContent = `${metadata.service_date} (${metadata.active_trips_total.toLocaleString()} ${lang === "bg" ? "курса" : "trips"})`;
+  el("metaServiceDate").textContent = `${metadata.service_date} (${fmtIntBg(metadata.active_trips_total)} курса)`;
   el("metaCalMode").textContent =
-    metadata.calibration_mode === "empirical_rt" ? t(lang, "cal_empirical") : t(lang, "cal_dry_run");
-  el("metaScenarios").textContent = `${metadata.val_scenarios} ${lang === "bg" ? "тестови сценария" : "held-out scenarios"}`;
+    metadata.calibration_mode === "empirical_rt"
+      ? "Емпирични многодневни GPS данни в час пик"
+      : "Фаза 1 тест (разписание 4 ян. + живи RT сигнали)";
+  el("metaScenarios").textContent = `${fmtIntBg(metadata.val_scenarios)} независими сценария`;
 
   el("kpiExtraVehicles").textContent = String(fp.extra_vehicles_required);
-  el("kpiFleetSub").textContent =
-    lang === "bg"
-      ? `${fp.baseline_peak_concurrent_vehicles} → ${fp.optimized_peak_concurrent_vehicles} пиков парк · Метро M1–M4 фиксирано`
-      : `${fp.baseline_peak_concurrent_vehicles} → ${fp.optimized_peak_concurrent_vehicles} peak fleet · Metro M1–M4 locked`;
+  el("kpiFleetSub").textContent = `${fp.baseline_peak_concurrent_vehicles} → ${fp.optimized_peak_concurrent_vehicles} пиков парк · Метро М1–М4 фиксирано`;
 
   el("kpiCorridorCut").textContent = `-${g.corridor_sched_ewt_reduction_pct.toFixed(1)}%`;
-  el("kpiCorridorSub").textContent =
-    lang === "bg"
-      ? `${g.corridor_sched_ewt_before_s.toFixed(1)}s → ${g.corridor_sched_ewt_after_s.toFixed(1)}s в ${state.bundle.corridors.length} коридора`
-      : `${g.corridor_sched_ewt_before_s.toFixed(1)}s → ${g.corridor_sched_ewt_after_s.toFixed(1)}s across ${state.bundle.corridors.length} corridors`;
+  el("kpiCorridorSub").textContent = `${g.corridor_sched_ewt_before_s.toFixed(1)} → ${g.corridor_sched_ewt_after_s.toFixed(1)} сек в ${state.bundle.corridors.length} общи коридора`;
 
   el("kpiNearMissCut").textContent = `-${g.near_miss_relative_reduction_pct.toFixed(1)}%`;
-  el("kpiNearMissSub").textContent =
-    lang === "bg"
-      ? `${g.near_miss_before_pct.toFixed(1)}% → ${g.near_miss_after_pct.toFixed(1)}% изпуснати на косъм`
-      : `${g.near_miss_before_pct.toFixed(1)}% → ${g.near_miss_after_pct.toFixed(1)}% held-out near-miss rate`;
+  el("kpiNearMissSub").textContent = `${g.near_miss_before_pct.toFixed(1)}% → ${g.near_miss_after_pct.toFixed(1)}% изпуснати на косъм`;
 
-  // Find biggest relative % hub transfer win
   const bestTransfer = [...state.bundle.transfers].sort((a, b) => b.wait_saved_pct - a.wait_saved_pct)[0];
   if (bestTransfer) {
-    const hubName = pickName(bestTransfer, "hub_name_en", "hub_name_bg", lang);
+    const hubName = formatBgPlace(bestTransfer.hub_name_bg || bestTransfer.hub_name_en);
     el("kpiBestHub").textContent = `-${bestTransfer.wait_saved_pct.toFixed(1)}%`;
-    el("kpiBestHubSub").textContent = `${hubName}: ${bestTransfer.from_label} → ${bestTransfer.to_label} (${fmtMinShort(bestTransfer.baseline_mean_wait_s, lang)} → ${fmtMinShort(bestTransfer.optimized_mean_wait_s, lang)})`;
+    el("kpiBestHubSub").textContent = `${hubName}: ${bgRouteLabel(bestTransfer.from_label)} → ${bgRouteLabel(bestTransfer.to_label)} (${fmtMinBg(bestTransfer.baseline_mean_wait_s)} → ${fmtMinBg(bestTransfer.optimized_mean_wait_s)})`;
   }
 
-  el("footerMeta").textContent = `GTFS ${metadata.gtfs_snapshot_date} · Weekday ${metadata.service_date} · ${metadata.calibration_mode}`;
+  const calTag = metadata.calibration_mode === "empirical_rt" ? "емпирични GPS данни" : "Фаза 1 тест";
+  el("footerMeta").textContent = `GTFS ${metadata.gtfs_snapshot_date} · Делник ${metadata.service_date} · ${calTag}`;
 }
 
 function renderMap() {
   const hubs = computeDisplayHubs(state.windowFilter);
   const corridors = filteredCorridors(state.windowFilter);
 
-  // Deduplicate corridors by anchor when ALL is active (pick best saving per anchor for clean map pins)
   const uniqueCorridors = [];
   const seenAnchors = new Map();
   corridors.forEach((c) => {
@@ -148,13 +135,11 @@ function renderMap() {
     layerMode: state.layerMode,
     selectedHubId: state.inspectorTab === "hub" ? state.selectedHubId : null,
     selectedCorridorId: state.inspectorTab === "corridor" ? state.selectedCorridorId : null,
-    lang: state.lang,
   });
 }
 
 function renderInspector() {
   const body = el("inspectorBody");
-  const lang = state.lang;
 
   el("tabHub").classList.toggle("active", state.inspectorTab === "hub");
   el("tabHub").setAttribute("aria-selected", String(state.inspectorTab === "hub"));
@@ -162,7 +147,7 @@ function renderInspector() {
   el("tabCorridor").setAttribute("aria-selected", String(state.inspectorTab === "corridor"));
 
   if (state.inspectorTab === "corridor") {
-    renderCorridorInspector(body, lang);
+    renderCorridorInspector(body);
     return;
   }
 
@@ -173,29 +158,29 @@ function renderInspector() {
 
   let activePair = hubPairs.find((p) => p.pair_id === state.selectedPairId) || hubPairs[0];
   if (!activePair) {
-    body.innerHTML = `<p class="inspector-sub">No transfer pairs available for this selection.</p>`;
+    body.innerHTML = `<p class="inspector-sub">Няма анализирани прекачвания за този избор.</p>`;
     return;
   }
   state.selectedPairId = activePair.pair_id;
 
-  const hubTitle = pickName(hub, "name_en", "name_bg", lang);
-  const hubAlt = lang === "bg" ? hub.name_en : hub.name_bg;
+  const hubTitle = formatBgPlace(hub.name_bg || hub.name_en);
+  const metroText =
+    hub.metro_lines && hub.metro_lines.length
+      ? `Метро ${hub.metro_lines.map((m) => m.replace(/^M/, "М")).join(", ")} · `
+      : "";
   const savedPct = activePair.wait_saved_pct;
   const badgeClass = savedPct >= 8 ? "good" : savedPct > 0 ? "warn" : "bad";
+
   const shiftParts = [];
-  if (activePair.from_shift_s) shiftParts.push(`${activePair.from_label} ${fmtShift(activePair.from_shift_s, lang)}`);
-  if (activePair.to_shift_s) shiftParts.push(`${activePair.to_label} ${fmtShift(activePair.to_shift_s, lang)}`);
-  const actionStr = shiftParts.length
-    ? shiftParts.join(" · ")
-    : lang === "bg"
-    ? "Без промяна (вече синхронизирана)"
-    : "No shift needed (already aligned)";
+  if (activePair.from_shift_s) shiftParts.push(`${bgRouteLabel(activePair.from_label)} ${fmtShiftBg(activePair.from_shift_s)}`);
+  if (activePair.to_shift_s) shiftParts.push(`${bgRouteLabel(activePair.to_label)} ${fmtShiftBg(activePair.to_shift_s)}`);
+  const actionStr = shiftParts.length ? shiftParts.join(" · ") : "Без промяна (вече синхронизирана)";
 
   body.innerHTML = `
     <div class="inspector-title-row">
       <div>
         <h3 class="inspector-heading">${escapeHtml(hubTitle)}</h3>
-        <p class="inspector-sub">${escapeHtml(hubAlt)} · ${hubPairs.length} ${lang === "bg" ? "връзки" : "audited transfers"}</p>
+        <p class="inspector-sub">${escapeHtml(metroText)}${hubPairs.length} анализирани връзки</p>
       </div>
       <span class="delta-badge ${badgeClass}">${savedPct >= 0 ? `-${savedPct.toFixed(1)}%` : `+${Math.abs(savedPct).toFixed(1)}%`}</span>
     </div>
@@ -204,17 +189,17 @@ function renderInspector() {
       ${hubPairs
         .map((p) => {
           const isAct = p.pair_id === activePair.pair_id;
-          const winTag = p.window === "AM_RUSH" ? "AM" : "PM";
+          const winTag = fmtWindowBg(p.window, true);
           return `
             <button type="button" class="pair-row ${isAct ? "active" : ""}" data-pair-id="${escapeHtml(p.pair_id)}">
               <span class="pair-row-left">
-                <span class="route-tag ${modeClass(p.from_label, p.from_mode)}">${escapeHtml(p.from_label)}</span>
+                <span class="route-tag ${modeClass(p.from_label, p.from_mode)}">${escapeHtml(bgRouteLabel(p.from_label))}</span>
                 <span>→</span>
-                <span class="route-tag ${modeClass(p.to_label, p.to_mode)}">${escapeHtml(p.to_label)}</span>
+                <span class="route-tag ${modeClass(p.to_label, p.to_mode)}">${escapeHtml(bgRouteLabel(p.to_label))}</span>
                 <span class="mono" style="font-size:11px;color:var(--ink-muted)">${winTag}</span>
               </span>
               <span class="pair-row-metrics">
-                ${fmtMinShort(p.baseline_mean_wait_s, lang)} → <strong>${fmtMinShort(p.optimized_mean_wait_s, lang)}</strong>
+                ${fmtMinBg(p.baseline_mean_wait_s)} → <strong>${fmtMinBg(p.optimized_mean_wait_s)}</strong>
               </span>
             </button>
           `;
@@ -224,36 +209,36 @@ function renderInspector() {
 
     <div class="chart-block">
       <div class="chart-header">
-        <h4 class="chart-title">${state.scenario === "optimized" ? t(lang, "btn_optimized") : t(lang, "btn_current")} · ${activePair.window === "AM_RUSH" ? t(lang, "am_short") : t(lang, "pm_short")}</h4>
-        <span class="chart-note">${t(lang, "walk_label")} ${(activePair.effective_walk_time_s / 60).toFixed(1)}m</span>
+        <h4 class="chart-title">${state.scenario === "optimized" ? "Оптимизирано (0 нови)" : "Текущо ЦГМ"} · ${fmtWindowBg(activePair.window, true)}</h4>
+        <span class="chart-note">Пеша ${(activePair.effective_walk_time_s / 60).toFixed(1)} мин</span>
       </div>
       <div class="svg-scroll">
-        <svg id="inspectorTimelineSvg" role="img" aria-label="Transfer synchronization timeline"></svg>
+        <svg id="inspectorTimelineSvg" role="img" aria-label="Времева линия на прекачването"></svg>
       </div>
     </div>
 
     <div class="stat-compare-grid">
       <div class="stat-item">
-        <span class="stat-item-label">${t(lang, "mean_wait")}</span>
-        <span class="stat-item-val">${fmtMinShort(activePair.baseline_mean_wait_s, lang)} → <span class="after">${fmtMinShort(activePair.optimized_mean_wait_s, lang)}</span></span>
+        <span class="stat-item-label">Средно чакане</span>
+        <span class="stat-item-val">${fmtMinBg(activePair.baseline_mean_wait_s)} → <span class="after">${fmtMinBg(activePair.optimized_mean_wait_s)}</span></span>
       </div>
       <div class="stat-item">
-        <span class="stat-item-label">${t(lang, "p90_wait")}</span>
-        <span class="stat-item-val">${fmtMinShort(activePair.baseline_p90_wait_s, lang)} → <span class="after">${fmtMinShort(activePair.optimized_p90_wait_s, lang)}</span></span>
+        <span class="stat-item-label">Най-лошо (P90)</span>
+        <span class="stat-item-val">${fmtMinBg(activePair.baseline_p90_wait_s)} → <span class="after">${fmtMinBg(activePair.optimized_p90_wait_s)}</span></span>
       </div>
       <div class="stat-item">
-        <span class="stat-item-label">${t(lang, "near_miss")}</span>
+        <span class="stat-item-label">Изпуснати (&lt;3 мин)</span>
         <span class="stat-item-val">${(activePair.baseline_near_miss_rate * 100).toFixed(0)}% → <span class="after">${(activePair.optimized_near_miss_rate * 100).toFixed(0)}%</span></span>
       </div>
     </div>
 
     <div class="action-note">
-      <strong>${lang === "bg" ? "Корекция (0 нови автобуса):" : "Zero-Bus Shift:"}</strong> ${escapeHtml(actionStr)}<br />
-      <span>${escapeHtml(I18N[lang].root_causes[activePair.root_cause_before] || "")}</span>
+      <strong>Корекция (0 нови автобуса):</strong> ${escapeHtml(actionStr)}<br />
+      <span>${escapeHtml(ROOT_CAUSES_BG[activePair.root_cause_before] || "")}</span>
     </div>
   `;
 
-  renderTransferTimeline(el("inspectorTimelineSvg"), activePair, state.scenario, lang);
+  renderTransferTimeline(el("inspectorTimelineSvg"), activePair, state.scenario);
 
   body.querySelectorAll("[data-pair-id]").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -263,18 +248,18 @@ function renderInspector() {
   });
 }
 
-function renderCorridorInspector(body, lang) {
+function renderCorridorInspector(body) {
   const corridors = filteredCorridors(state.windowFilter);
   const sorted = [...corridors].sort((a, b) => b.ewt_saved_pct - a.ewt_saved_pct);
   let active = sorted.find((c) => c.corridor_id === state.selectedCorridorId) || sorted[0];
   if (!active) {
-    body.innerHTML = `<p class="inspector-sub">No corridors available.</p>`;
+    body.innerHTML = `<p class="inspector-sub">Няма общи коридори за този филтър.</p>`;
     return;
   }
   state.selectedCorridorId = active.corridor_id;
 
-  const title = pickName(active, "corridor_name_en", "corridor_name_bg", lang);
-  const anchor = pickName(active, "anchor_stop_name_en", "anchor_stop_name_bg", lang);
+  const title = formatBgPlace(active.corridor_name_bg || active.corridor_name_en);
+  const anchor = formatBgPlace(active.anchor_stop_name_bg || active.anchor_stop_name_en);
   const schedCut =
     active.baseline_sched_ewt_s > 0
       ? ((active.baseline_sched_ewt_s - active.optimized_sched_ewt_s) / active.baseline_sched_ewt_s) * 100
@@ -282,9 +267,9 @@ function renderCorridorInspector(body, lang) {
 
   const shiftChips = active.route_ids
     .map((rid, idx) => {
-      const lbl = active.route_labels[idx] || rid;
+      const lbl = bgRouteLabel(active.route_labels[idx] || rid);
       const sec = (active.route_shifts_s && active.route_shifts_s[rid]) || 0;
-      return `<span class="route-tag ${modeClass(lbl, "")}">${escapeHtml(lbl)} ${fmtShift(sec, lang)}</span>`;
+      return `<span class="route-tag ${modeClass(lbl, "")}">${escapeHtml(lbl)} ${fmtShiftBg(sec)}</span>`;
     })
     .join(" ");
 
@@ -292,7 +277,7 @@ function renderCorridorInspector(body, lang) {
     <div class="inspector-title-row">
       <div>
         <h3 class="inspector-heading">${escapeHtml(title)}</h3>
-        <p class="inspector-sub">${active.route_labels.length} ${lang === "bg" ? "общи линии · спирка" : "shared lines · stop"} ${escapeHtml(anchor)} (${active.window === "AM_RUSH" ? "AM" : "PM"})</p>
+        <p class="inspector-sub">${active.route_labels.length} общи линии · спирка ${escapeHtml(anchor)} (${fmtWindowBg(active.window, true)})</p>
       </div>
       <span class="delta-badge good">-${schedCut.toFixed(0)}% EWT</span>
     </div>
@@ -302,11 +287,11 @@ function renderCorridorInspector(body, lang) {
         .slice(0, 12)
         .map((c) => {
           const isAct = c.corridor_id === active.corridor_id;
-          const cname = pickName(c, "corridor_name_en", "corridor_name_bg", lang);
+          const cname = formatBgPlace(c.corridor_name_bg || c.corridor_name_en);
           return `
             <button type="button" class="pair-row ${isAct ? "active" : ""}" data-corridor-id="${escapeHtml(c.corridor_id)}">
-              <span class="pair-row-left" style="font-weight:500;">${escapeHtml(cname)} <span class="mono" style="font-size:11px;color:var(--ink-muted)">${c.window === "AM_RUSH" ? "AM" : "PM"}</span></span>
-              <span class="pair-row-metrics">${c.baseline_sched_ewt_s.toFixed(0)}s → <strong>${c.optimized_sched_ewt_s.toFixed(0)}s</strong></span>
+              <span class="pair-row-left" style="font-weight:500;">${escapeHtml(cname)} <span class="mono" style="font-size:11px;color:var(--ink-muted)">${fmtWindowBg(c.window, true)}</span></span>
+              <span class="pair-row-metrics">${c.baseline_sched_ewt_s.toFixed(0)} → <strong>${c.optimized_sched_ewt_s.toFixed(0)} сек</strong></span>
             </button>
           `;
         })
@@ -315,36 +300,36 @@ function renderCorridorInspector(body, lang) {
 
     <div class="chart-block">
       <div class="chart-header">
-        <h4 class="chart-title">${lang === "bg" ? "Разпределение на тръгванията (30-мин. пик)" : "Corridor Departure Spacing (30-min Peak Slice)"}</h4>
-        <span class="chart-note">${active.shared_stop_count} ${lang === "bg" ? "общи спирки" : "shared stops"}</span>
+        <h4 class="chart-title">Разпределение на тръгванията (30-мин. пик)</h4>
+        <span class="chart-note">${active.shared_stop_count} общи спирки</span>
       </div>
       <div class="svg-scroll">
-        <svg id="corridorStripSvg" role="img" aria-label="Before and after joint corridor departure spacing"></svg>
+        <svg id="corridorStripSvg" role="img" aria-label="Сравнение на струпването преди и след оптимизация"></svg>
       </div>
     </div>
 
     <div class="stat-compare-grid">
       <div class="stat-item">
-        <span class="stat-item-label">${t(lang, "sched_ewt")}</span>
-        <span class="stat-item-val">${active.baseline_sched_ewt_s.toFixed(1)}s → <span class="after">${active.optimized_sched_ewt_s.toFixed(1)}s</span></span>
+        <span class="stat-item-label">Планово излишно чакане</span>
+        <span class="stat-item-val">${active.baseline_sched_ewt_s.toFixed(1)} → <span class="after">${active.optimized_sched_ewt_s.toFixed(1)} сек</span></span>
       </div>
       <div class="stat-item">
-        <span class="stat-item-label">${t(lang, "stoch_ewt")}</span>
-        <span class="stat-item-val">${active.baseline_stoch_ewt_s.toFixed(1)}s → <span class="after">${active.optimized_stoch_ewt_s.toFixed(1)}s</span></span>
+        <span class="stat-item-label">Стохастично EWT</span>
+        <span class="stat-item-val">${active.baseline_stoch_ewt_s.toFixed(1)} → <span class="after">${active.optimized_stoch_ewt_s.toFixed(1)} сек</span></span>
       </div>
       <div class="stat-item">
-        <span class="stat-item-label">${t(lang, "max_gap")}</span>
-        <span class="stat-item-val">${(active.baseline_max_gap_s / 60).toFixed(1)}m → <span class="after">${(active.optimized_max_gap_s / 60).toFixed(1)}m</span></span>
+        <span class="stat-item-label">Макс. пауза</span>
+        <span class="stat-item-val">${(active.baseline_max_gap_s / 60).toFixed(1)} → <span class="after">${(active.optimized_max_gap_s / 60).toFixed(1)} мин</span></span>
       </div>
     </div>
 
     <div class="action-note">
-      <strong>${lang === "bg" ? "Отмествания по линии:" : "Line Offsets (0 Extra Buses):"}</strong>
+      <strong>Отмествания по линии (0 нови автобуса):</strong>
       <div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:6px;">${shiftChips}</div>
     </div>
   `;
 
-  renderCorridorStrip(el("corridorStripSvg"), active, lang);
+  renderCorridorStrip(el("corridorStripSvg"), active);
 
   body.querySelectorAll("[data-corridor-id]").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -358,24 +343,33 @@ function renderCorridorInspector(body, lang) {
 }
 
 function populateCheckerControls() {
-  const lang = state.lang;
   const q = state.checkerSearch.trim().toLowerCase();
 
   let pool = filteredTransfers(state.checkerWindow);
   if (q) {
     pool = pool.filter((p) => {
-      const hay = `${p.hub_name_en} ${p.hub_name_bg} ${p.from_label} ${p.to_label} ${p.from_stop_name_en} ${p.to_stop_name_en}`.toLowerCase();
+      const hay = [
+        p.hub_name_bg,
+        p.hub_name_en,
+        p.from_label,
+        bgRouteLabel(p.from_label),
+        p.to_label,
+        bgRouteLabel(p.to_label),
+        p.from_stop_name_bg,
+        p.to_stop_name_bg,
+      ]
+        .join(" ")
+        .toLowerCase();
       return hay.includes(q);
     });
   }
 
-  // Unique hubs in pool sorted by best improvement
   const hubMap = new Map();
   pool.forEach((p) => {
     if (!hubMap.has(p.hub_id)) {
       hubMap.set(p.hub_id, {
         hub_id: p.hub_id,
-        name: pickName(p, "hub_name_en", "hub_name_bg", lang),
+        name: formatBgPlace(p.hub_name_bg || p.hub_name_en),
         bestSaved: p.wait_saved_s,
       });
     } else if (p.wait_saved_s > hubMap.get(p.hub_id).bestSaved) {
@@ -388,9 +382,9 @@ function populateCheckerControls() {
   const pairSelect = el("checkerPair");
 
   if (!hubs.length) {
-    hubSelect.innerHTML = `<option value="">${lang === "bg" ? "Няма съвпадения" : "No matching hubs"}</option>`;
+    hubSelect.innerHTML = `<option value="">Няма съвпадения</option>`;
     pairSelect.innerHTML = `<option value="">—</option>`;
-    el("checkerResult").innerHTML = `<p class="inspector-sub">${lang === "bg" ? "Опитайте друго име на спирка или линия (напр. М1, Tram 15, Бели Дунав)." : "Try another stop or route name (e.g. M1, Tram 15, Beli Dunav, Bus 85)."}</p>`;
+    el("checkerResult").innerHTML = `<p class="inspector-sub">Няма намерена връзка. Опитайте с друго име на спирка или номер на линия (напр. М1, Трамвай 15, Бели Дунав, Автобус 85).</p>`;
     return;
   }
 
@@ -412,8 +406,8 @@ function populateCheckerControls() {
 
   pairSelect.innerHTML = hubPairs
     .map((p) => {
-      const win = p.window === "AM_RUSH" ? "AM" : "PM";
-      return `<option value="${escapeHtml(p.pair_id)}" ${p.pair_id === state.checkerPairId ? "selected" : ""}>[${win}] ${escapeHtml(p.from_label)} → ${escapeHtml(p.to_label)}</option>`;
+      const win = fmtWindowBg(p.window, true);
+      return `<option value="${escapeHtml(p.pair_id)}" ${p.pair_id === state.checkerPairId ? "selected" : ""}>[${win}] ${escapeHtml(bgRouteLabel(p.from_label))} → ${escapeHtml(bgRouteLabel(p.to_label))}</option>`;
     })
     .join("");
 
@@ -423,66 +417,68 @@ function populateCheckerControls() {
 
 function renderCheckerResult(tr) {
   const container = el("checkerResult");
-  const lang = state.lang;
-  const hubName = pickName(tr, "hub_name_en", "hub_name_bg", lang);
-  const fromStop = pickName(tr, "from_stop_name_en", "from_stop_name_bg", lang);
-  const toStop = pickName(tr, "to_stop_name_en", "to_stop_name_bg", lang);
+  const hubName = formatBgPlace(tr.hub_name_bg || tr.hub_name_en);
+  const fromStop = formatBgPlace(tr.from_stop_name_bg || tr.from_stop_name_en);
+  const toStop = formatBgPlace(tr.to_stop_name_bg || tr.to_stop_name_en);
+  const fromBg = bgRouteLabel(tr.from_label);
+  const toBg = bgRouteLabel(tr.to_label);
   const annualHours = (Math.max(0, tr.wait_saved_s) * 250) / 3600;
+
   const shifts = [];
-  if (tr.from_shift_s) shifts.push(`${tr.from_label} ${fmtShift(tr.from_shift_s, lang)}`);
-  if (tr.to_shift_s) shifts.push(`${tr.to_label} ${fmtShift(tr.to_shift_s, lang)}`);
-  const shiftSummary = shifts.length ? shifts.join(", ") : lang === "bg" ? "Без промяна" : "Unchanged";
+  if (tr.from_shift_s) shifts.push(`${fromBg} ${fmtShiftBg(tr.from_shift_s)}`);
+  if (tr.to_shift_s) shifts.push(`${toBg} ${fmtShiftBg(tr.to_shift_s)}`);
+  const shiftSummary = shifts.length ? shifts.join(", ") : "Без промяна";
 
   container.innerHTML = `
     <div>
       <div class="commute-headline">
-        <span class="route-tag ${modeClass(tr.from_label, tr.from_mode)}">${escapeHtml(tr.from_label)}</span>
+        <span class="route-tag ${modeClass(tr.from_label, tr.from_mode)}">${escapeHtml(fromBg)}</span>
         <span>→</span>
-        <span class="route-tag ${modeClass(tr.to_label, tr.to_mode)}">${escapeHtml(tr.to_label)}</span>
+        <span class="route-tag ${modeClass(tr.to_label, tr.to_mode)}">${escapeHtml(toBg)}</span>
         <span class="delta-badge ${tr.wait_saved_s > 15 ? "good" : "warn"}">${tr.wait_saved_pct >= 0 ? `-${tr.wait_saved_pct.toFixed(1)}%` : `+${Math.abs(tr.wait_saved_pct).toFixed(1)}%`}</span>
       </div>
-      <h3 class="commute-hub-name">${escapeHtml(hubName)} · ${tr.window === "AM_RUSH" ? t(lang, "am_short") : t(lang, "pm_short")}</h3>
-      <p class="inspector-sub">${escapeHtml(fromStop)} → ${escapeHtml(toStop)} (${t(lang, "walk_label")} ${(tr.effective_walk_time_s / 60).toFixed(1)}m)</p>
+      <h3 class="commute-hub-name">${escapeHtml(hubName)} · ${fmtWindowBg(tr.window, true)}</h3>
+      <p class="inspector-sub">${escapeHtml(fromStop)} → ${escapeHtml(toStop)} (пеша ${(tr.effective_walk_time_s / 60).toFixed(1)} мин)</p>
 
       <p class="commute-diagnosis">
-        ${escapeHtml(I18N[lang].root_causes[tr.root_cause_before] || "")}
-        <br /><strong>${lang === "bg" ? "Предложена корекция (0 нови автобуса):" : "Proposed Fix (0 Extra Buses):"}</strong> ${escapeHtml(shiftSummary)}.
+        ${escapeHtml(ROOT_CAUSES_BG[tr.root_cause_before] || "")}
+        <br /><strong>Предложена корекция (0 нови автобуса):</strong> ${escapeHtml(shiftSummary)}.
       </p>
 
       <div class="commute-metrics">
         <div>
-          <div class="stat-item-label">${t(lang, "mean_wait")}</div>
-          <div class="commute-metric-big ${tr.wait_saved_s > 0 ? "good" : ""}">${fmtMinShort(tr.baseline_mean_wait_s, lang)} → ${fmtMinShort(tr.optimized_mean_wait_s, lang)}</div>
+          <div class="stat-item-label">Средно чакане</div>
+          <div class="commute-metric-big ${tr.wait_saved_s > 0 ? "good" : ""}">${fmtMinBg(tr.baseline_mean_wait_s)} → ${fmtMinBg(tr.optimized_mean_wait_s)}</div>
         </div>
         <div>
-          <div class="stat-item-label">${t(lang, "tail_10m")}</div>
+          <div class="stat-item-label">Риск &gt;10 мин чакане</div>
           <div class="commute-metric-big">${(tr.baseline_tail_miss_10m_rate * 100).toFixed(0)}% → ${(tr.optimized_tail_miss_10m_rate * 100).toFixed(0)}%</div>
         </div>
         <div>
-          <div class="stat-item-label">${t(lang, "annual_saved")}</div>
-          <div class="commute-metric-big good">${annualHours > 0 ? `~${annualHours.toFixed(1)}h` : "0.0h"}</div>
+          <div class="stat-item-label">Спестено / година (250 дни)</div>
+          <div class="commute-metric-big good">${annualHours > 0 ? `~${annualHours.toFixed(1)} ч` : "0.0 ч"}</div>
         </div>
       </div>
 
       <div class="checker-actions">
-        <button id="checkerFocusMapBtn" type="button" class="btn btn-primary">${t(lang, "btn_show_map")}</button>
-        <button id="checkerCopyBtn" type="button" class="btn">${t(lang, "btn_copy_share")}</button>
-        <span id="copyFeedback" class="copy-feedback">${t(lang, "copied_msg")}</span>
+        <button id="checkerFocusMapBtn" type="button" class="btn btn-primary">Покажи на картата</button>
+        <button id="checkerCopyBtn" type="button" class="btn">Копирай за LinkedIn</button>
+        <span id="copyFeedback" class="copy-feedback">Копирано!</span>
       </div>
     </div>
 
     <div>
       <div class="chart-header">
-        <h4 class="chart-title">${lang === "bg" ? "Сравнение на чакането (500 Монте Карло сценария)" : "Wait-Time Distribution (500 Held-Out Monte Carlo Runs)"}</h4>
-        <span class="chart-note">${t(lang, "near_miss")}: ${(tr.baseline_near_miss_rate * 100).toFixed(0)}% → ${(tr.optimized_near_miss_rate * 100).toFixed(0)}%</span>
+        <h4 class="chart-title">Сравнение на чакането (500 Монте Карло сценария)</h4>
+        <span class="chart-note">Изпуснати &lt;3 мин: ${(tr.baseline_near_miss_rate * 100).toFixed(0)}% → ${(tr.optimized_near_miss_rate * 100).toFixed(0)}%</span>
       </div>
       <div class="svg-scroll">
-        <svg id="checkerBarsSvg" role="img" aria-label="Before and after transfer wait comparison chart"></svg>
+        <svg id="checkerBarsSvg" role="img" aria-label="Сравнителна графика на чакането преди и след"></svg>
       </div>
     </div>
   `;
 
-  renderWaitComparison(el("checkerBarsSvg"), tr, lang);
+  renderWaitComparison(el("checkerBarsSvg"), tr);
 
   el("checkerFocusMapBtn").addEventListener("click", () => {
     state.inspectorTab = "hub";
@@ -497,39 +493,39 @@ function renderCheckerResult(tr) {
   });
 
   el("checkerCopyBtn").addEventListener("click", async () => {
-    const snippet =
-      lang === "bg"
-        ? `София Трансфер Пулс (0 нови автобуса): На ${hubName} (${tr.from_label} → ${tr.to_label}) отместване с [${shiftSummary}] сваля средното чакане от ${(tr.baseline_mean_wait_s / 60).toFixed(1)} на ${(tr.optimized_mean_wait_s / 60).toFixed(1)} мин (-${tr.wait_saved_pct.toFixed(1)}%) и спестява ~${annualHours.toFixed(1)} ч/год. на пътник.`
-        : `Sofia Transfer Pulse (0 extra buses): At ${hubName} (${tr.from_label} → ${tr.to_label}), shifting [${shiftSummary}] cuts rush-hour wait from ${(tr.baseline_mean_wait_s / 60).toFixed(1)}m to ${(tr.optimized_mean_wait_s / 60).toFixed(1)}m (-${tr.wait_saved_pct.toFixed(1)}%), saving ~${annualHours.toFixed(1)} hrs/yr per daily commuter.`;
+    const snippet = `София Трансфер Пулс (0 нови автобуса): На ${hubName} (${fromBg} → ${toBg}) отместване с [${shiftSummary}] сваля средното чакане от ${(tr.baseline_mean_wait_s / 60).toFixed(1)} на ${(tr.optimized_mean_wait_s / 60).toFixed(1)} мин (-${tr.wait_saved_pct.toFixed(1)}%) и спестява ~${annualHours.toFixed(1)} ч/год. на пътник — без нито един нов автобус или шофьор.`;
     try {
       await navigator.clipboard.writeText(snippet);
       const fb = el("copyFeedback");
       fb.classList.add("visible");
       setTimeout(() => fb.classList.remove("visible"), 2200);
     } catch {
-      window.prompt("Copy summary:", snippet);
+      window.prompt("Копирайте резюмето:", snippet);
     }
   });
 }
 
 function renderQuickWins() {
   const tbody = el("quickWinsBody");
-  const lang = state.lang;
 
   tbody.innerHTML = state.bundle.top_10_quick_wins
     .map((w) => {
-      const loc = pickName(w, "hub_or_corridor_en", "hub_or_corridor_bg", lang);
-      const typeLabel = w.category === "joint_corridor" ? t(lang, "type_corridor") : t(lang, "type_hub");
-      const winLabel = w.window === "AM_RUSH" ? "AM" : "PM";
+      const titleBg = localizeQuickWinTitleBg(w);
+      const locBg = formatBgPlace(w.hub_or_corridor_bg || w.hub_or_corridor_en);
+      const typeLabel = w.category === "joint_corridor" ? "Общ коридор" : "Прекачване";
+      const winLabel = fmtWindowBg(w.window, true);
+      const actionBg = localizeActionBg(w.action);
+      const beforeBg = localizeMetricBg(w.before_metric);
+      const afterBg = localizeMetricBg(w.after_metric);
       return `
         <tr class="clickable" data-win-rank="${w.rank}">
           <td class="rank-num">${String(w.rank).padStart(2, "0")}</td>
           <td><span class="mono" style="font-size:11.5px;color:var(--ink-secondary)">${escapeHtml(typeLabel)}</span></td>
-          <td><strong>${escapeHtml(w.title)}</strong><div class="inspector-sub">${escapeHtml(loc)}</div></td>
+          <td><strong>${escapeHtml(titleBg)}</strong><div class="inspector-sub">${escapeHtml(locBg)}</div></td>
           <td class="mono">${winLabel}</td>
-          <td class="mono" style="font-size:12px;">${escapeHtml(w.action)}</td>
-          <td class="mono" style="color:var(--ink-secondary);">${escapeHtml(w.before_metric)}</td>
-          <td class="mono" style="font-weight:600;color:var(--status-good);">${escapeHtml(w.after_metric)}</td>
+          <td class="mono" style="font-size:12px;">${escapeHtml(actionBg)}</td>
+          <td class="mono" style="color:var(--ink-secondary);">${escapeHtml(beforeBg)}</td>
+          <td class="mono" style="font-weight:600;color:var(--status-good);">${escapeHtml(afterBg)}</td>
           <td><span class="delta-badge good">-${w.saved_pct.toFixed(1)}%</span></td>
         </tr>
       `;
@@ -575,31 +571,31 @@ function renderQuickWins() {
 }
 
 function renderProofAndRuntime() {
-  const lang = state.lang;
   const rtRows = state.bundle.runtime_recalibration.slice(0, 10);
   el("runtimeBody").innerHTML = rtRows
     .map((r) => {
       const ok = r.feasible_within_layover;
       return `
         <tr>
-          <td><span class="route-tag ${modeClass(r.route_label, r.mode)}">${escapeHtml(r.route_label)}</span></td>
-          <td class="mono">+${(r.estimated_rush_drift_s / 60).toFixed(1)}m</td>
-          <td class="mono">+${(r.recommended_runtime_add_s / 60).toFixed(1)}m</td>
-          <td class="mono">${(r.median_terminal_layover_s / 60).toFixed(1)}m</td>
-          <td><span class="delta-badge ${ok ? "good" : "warn"}">${ok ? t(lang, "absorbable_full") : t(lang, "absorbable_part")}</span></td>
+          <td><span class="route-tag ${modeClass(r.route_label, r.mode)}">${escapeHtml(bgRouteLabel(r.route_label))}</span></td>
+          <td class="mono">+${(r.estimated_rush_drift_s / 60).toFixed(1)} мин</td>
+          <td class="mono">+${(r.recommended_runtime_add_s / 60).toFixed(1)} мин</td>
+          <td class="mono">${(r.median_terminal_layover_s / 60).toFixed(1)} мин</td>
+          <td><span class="delta-badge ${ok ? "good" : "warn"}">${ok ? "100% поемаемо (0 нови)" : "Къс престой (частично)"}</span></td>
         </tr>
       `;
     })
     .join("");
 
   const fp = state.bundle.fleet_neutral_proof;
+  const metroBg = fp.metro_routes_locked.map((m) => m.replace(/^M/, "М")).join(", ");
   const proofItems = [
-    [lang === "bg" ? "Общ брой курсове" : "Daily trips preserved", `${fp.baseline_trip_count.toLocaleString()} → ${fp.optimized_trip_count.toLocaleString()} (Δ ${fp.trip_count_delta})`, true],
-    [lang === "bg" ? "Пиков брой коли" : "Peak concurrent vehicles", `${fp.baseline_peak_concurrent_vehicles} → ${fp.optimized_peak_concurrent_vehicles} (+${fp.extra_vehicles_required} extra)`, true],
-    [lang === "bg" ? "Метро линии (фиксирани)" : "Locked Metro backbone", `${fp.metro_routes_locked.join(", ")} (0s shift)`, true],
-    [lang === "bg" ? "Преместени наземни линии" : "Surface routes shifted", `${fp.routes_shifted_count} routes (${fp.shift_granularity_s}s step)`, false],
-    [lang === "bg" ? "Нарушения на престоя / междурелсие" : "Layover & tram-gauge violations", `${fp.block_turnaround_violations} / ${fp.tram_gauge_violations}`, true],
-    [lang === "bg" ? "Макс. грешка в такта" : "Max headway drift error", `${fp.headway_preservation_max_error_s.toFixed(1)}s`, true],
+    ["Запазен брой дневни курсове", `${fmtIntBg(fp.baseline_trip_count)} → ${fmtIntBg(fp.optimized_trip_count)} (Δ ${fp.trip_count_delta})`, true],
+    ["Пиков брой превозни средства", `${fp.baseline_peak_concurrent_vehicles} → ${fp.optimized_peak_concurrent_vehicles} (+${fp.extra_vehicles_required} нови)`, true],
+    ["Фиксирани метро линии", `${metroBg} (0 сек отместване)`, true],
+    ["Коригирани наземни линии", `${fp.routes_shifted_count} линии (стъпка ${fp.shift_granularity_s} сек)`, false],
+    ["Нарушения на престой / междурелсие", `${fp.block_turnaround_violations} / ${fp.tram_gauge_violations}`, true],
+    ["Макс. грешка в интервала", `${fp.headway_preservation_max_error_s.toFixed(1)} сек`, true],
   ];
 
   el("fleetProofList").innerHTML = proofItems
@@ -607,11 +603,9 @@ function renderProofAndRuntime() {
     .join("");
 
   const rt = state.bundle.rt_telemetry;
-  el("rtJoinBadge").textContent = `${rt.tu_static_join_rate_pct.toFixed(1)}% GTFS join`;
+  el("rtJoinBadge").textContent = `${rt.tu_static_join_rate_pct.toFixed(1)}% съвпадение с GTFS`;
   el("rtSummaryText").textContent =
-    lang === "bg"
-      ? `На живо от ЦГМ: ${rt.vp_distinct_vehicles} превозни средства (${rt.vp_distinct_routes} линии). Полетата за заетост (occupancy_status) са попълнени на ${(rt.occupancy_populated_pct || 96.1).toFixed(1)}%, а трафикът (congestion_level) — на ${(rt.congestion_populated_pct || 83.5).toFixed(1)}%.`
-      : `Live ЦГМ capture: ${rt.vp_distinct_vehicles} vehicles (${rt.vp_distinct_routes} routes). Live crowding (occupancy_status) is ${(rt.occupancy_populated_pct || 96.1).toFixed(1)}% populated and congestion_level is ${(rt.congestion_populated_pct || 83.5).toFixed(1)}% populated.`;
+    `На живо от ЦГМ: ${rt.vp_distinct_vehicles} превозни средства (${rt.vp_distinct_routes} линии). Полето за заетост (occupancy_status) е попълнено на ${(rt.occupancy_populated_pct || 96.1).toFixed(1)}%, а трафикът (congestion_level) — на ${(rt.congestion_populated_pct || 83.5).toFixed(1)}%.`;
 
   const occ = rt.occupancy_counts || {
     MANY_SEATS_AVAILABLE: 949,
@@ -622,11 +616,11 @@ function renderProofAndRuntime() {
   };
   const totalOcc = Object.values(occ).reduce((a, b) => a + b, 0) || 1;
   const segments = [
-    { key: "EMPTY", label: lang === "bg" ? "Празен" : "Empty", color: "#9CC5B0" },
-    { key: "MANY_SEATS_AVAILABLE", label: lang === "bg" ? "Много места" : "Many seats", color: "#16794B" },
-    { key: "FEW_SEATS_AVAILABLE", label: lang === "bg" ? "Малко места" : "Few seats", color: "#D99B16" },
-    { key: "STANDING_ROOM_ONLY", label: lang === "bg" ? "Правостоящи" : "Standing", color: "#C0362C" },
-    { key: "NO_DATA_AVAILABLE", label: lang === "bg" ? "Без данни" : "No data", color: "#CFC8BA" },
+    { key: "EMPTY", label: "Празен", color: "#9CC5B0" },
+    { key: "MANY_SEATS_AVAILABLE", label: "Много места", color: "#16794B" },
+    { key: "FEW_SEATS_AVAILABLE", label: "Малко места", color: "#D99B16" },
+    { key: "STANDING_ROOM_ONLY", label: "Правостоящи", color: "#C0362C" },
+    { key: "NO_DATA_AVAILABLE", label: "Без данни", color: "#CFC8BA" },
   ];
 
   el("occupancyBar").innerHTML = segments
@@ -656,21 +650,9 @@ function syncToggleButtons() {
   el("layerBoth").classList.toggle("active", state.layerMode === "both");
   el("layerHubs").classList.toggle("active", state.layerMode === "hubs");
   el("layerCorridors").classList.toggle("active", state.layerMode === "corridors");
-
-  el("langEn").classList.toggle("active", state.lang === "en");
-  el("langBg").classList.toggle("active", state.lang === "bg");
 }
 
 function wireEvents() {
-  el("langEn").addEventListener("click", () => {
-    state.lang = "en";
-    rerenderAll();
-  });
-  el("langBg").addEventListener("click", () => {
-    state.lang = "bg";
-    rerenderAll();
-  });
-
   el("scenarioBaseline").addEventListener("click", () => {
     state.scenario = "baseline";
     syncToggleButtons();
@@ -742,7 +724,6 @@ function wireEvents() {
 
 function rerenderAll() {
   syncToggleButtons();
-  applyStaticTranslations();
   renderMasthead();
   renderMap();
   renderInspector();
@@ -757,17 +738,15 @@ async function init() {
       fetch("./data/showcase_bundle.json"),
       fetch("./data/metro_lines.geojson"),
     ]);
-    if (!bundleRes.ok) throw new Error(`Failed loading showcase_bundle.json (${bundleRes.status})`);
+    if (!bundleRes.ok) throw new Error(`Грешка при зареждане на данните (${bundleRes.status})`);
     state.bundle = await bundleRes.json();
     const metroGeo = metroRes.ok ? await metroRes.json() : null;
 
-    // Default to Quick Win #1 hub (Vasil Levski Stadium) and #1 corridor (Lavov most -> Central Station)
     const firstTransfer = state.bundle.transfers[0];
     state.selectedHubId = firstTransfer ? firstTransfer.hub_id : state.bundle.hubs[0].hub_id;
     state.selectedPairId = firstTransfer ? firstTransfer.pair_id : null;
     state.selectedCorridorId = state.bundle.corridors[0] ? state.bundle.corridors[0].corridor_id : null;
 
-    // Default Citizen Checker to Beli Dunav (-41.5% wait cut) if present
     const beli = state.bundle.transfers.find((p) => p.hub_name_en && p.hub_name_en.toLowerCase().includes("beli dunav"));
     state.checkerHubId = beli ? beli.hub_id : state.selectedHubId;
     state.checkerPairId = beli ? beli.pair_id : state.selectedPairId;
@@ -793,7 +772,7 @@ async function init() {
     rerenderAll();
   } catch (err) {
     console.error(err);
-    el("inspectorBody").innerHTML = `<p style="color:var(--status-bad);font-weight:600;">Could not load showcase data: ${escapeHtml(err.message)}</p>`;
+    el("inspectorBody").innerHTML = `<p style="color:var(--status-bad);font-weight:600;">Неуспешно зареждане на данните: ${escapeHtml(err.message)}</p>`;
   }
 }
 

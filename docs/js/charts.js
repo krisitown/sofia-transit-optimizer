@@ -1,21 +1,21 @@
 /**
- * Pure-SVG charts for Sofia Transfer Pulse:
+ * Pure-SVG charts in Bulgarian for Sofia Transfer Pulse:
  * 1. Real Before/After Transfer Synchronization Timeline
  * 2. Real Joint-Corridor Clumping vs. Staggered Rhythm Strip
- * 3. Paired Wait-Time & Tail-Risk Comparison Bars
+ * 3. Paired Wait-Time Comparison Bars
  */
 
-import { fmtSecToHHMM, waitStatusColor } from "./i18n.js";
+import { bgRouteLabel, fmtSecToHHMM, waitStatusColor } from "./i18n.js";
 
 function modeStroke(label, mode) {
   const u = String(label || "").toUpperCase();
-  if (u.includes("M1")) return "#C83E37";
-  if (u.includes("M2")) return "#1F64B4";
-  if (u.includes("M3")) return "#1E8750";
-  if (u.includes("M4")) return "#D99B16";
+  if (u.includes("M1") || u.includes("М1")) return "#C83E37";
+  if (u.includes("M2") || u.includes("М2")) return "#1F64B4";
+  if (u.includes("M3") || u.includes("М3")) return "#1E8750";
+  if (u.includes("M4") || u.includes("М4")) return "#D99B16";
   const m = String(mode || "").toLowerCase();
-  if (m.includes("tram") || u.startsWith("TRAM")) return "#C96A1B";
-  if (m.includes("trolley") || u.startsWith("TROLLEY")) return "#1E7A8C";
+  if (m.includes("tram") || u.includes("TRAM") || u.includes("ТРАМВАЙ")) return "#C96A1B";
+  if (m.includes("trolley") || u.includes("TROLLEY") || u.includes("ТРОЛЕЙ")) return "#1E7A8C";
   return "#2F5D8A";
 }
 
@@ -28,31 +28,33 @@ function escapeXml(str) {
 }
 
 /**
- * Renders a 60-minute peak slice of real incoming arrivals, walking buffer,
+ * Renders a 45-minute peak slice of real incoming arrivals, walking buffer,
  * and outgoing departures for either 'baseline' or 'optimized' scenario.
  */
-export function renderTransferTimeline(svgEl, transfer, scenario = "baseline", lang = "en") {
+export function renderTransferTimeline(svgEl, transfer, scenario = "baseline") {
   const inc = scenario === "optimized" ? transfer.optimized_incoming_s : transfer.baseline_incoming_s;
   const out = scenario === "optimized" ? transfer.optimized_outgoing_s : transfer.baseline_outgoing_s;
   const walk = transfer.effective_walk_time_s || 90;
 
   if (!inc || !inc.length || !out || !out.length) {
-    svgEl.innerHTML = `<text x="20" y="40" fill="#7A828E" font-size="13">No scheduled trips in window</text>`;
+    svgEl.innerHTML = `<text x="20" y="40" fill="#7A828E" font-size="13">Няма планирани курсове в този интервал</text>`;
     return;
   }
 
-  // Choose a crisp 45-minute window starting near the start of rush peak
+  const fromBg = bgRouteLabel(transfer.from_label);
+  const toBg = bgRouteLabel(transfer.to_label);
+
   const baseStart = Math.floor(inc[0] / 300) * 300;
-  const winSpan = 2700; // 45 min slice for ultra-crisp legibility
+  const winSpan = 2700; // 45-min slice
   const winEnd = baseStart + winSpan;
 
   const incSlice = inc.filter((t) => t >= baseStart && t <= winEnd - 180).slice(0, 8);
   const outSlice = out.filter((t) => t >= baseStart && t <= winEnd + 900);
 
   const W = 540;
-  const H = 176;
-  const x0 = 86;
-  const x1 = W - 18;
+  const H = 178;
+  const x0 = 96;
+  const x1 = W - 16;
   const toX = (t) => x0 + (Math.max(0, Math.min(winSpan, t - baseStart)) / winSpan) * (x1 - x0);
 
   const yIn = 42;
@@ -64,22 +66,19 @@ export function renderTransferTimeline(svgEl, transfer, scenario = "baseline", l
 
   let html = "";
 
-  // Subtle grid ticks every 10 min
   for (let offset = 0; offset <= winSpan; offset += 600) {
     const x = toX(baseStart + offset);
     html += `<line x1="${x.toFixed(1)}" y1="22" x2="${x.toFixed(1)}" y2="152" stroke="#E2DDD3" stroke-dasharray="2,3" stroke-width="1" />`;
     html += `<text x="${x.toFixed(1)}" y="14" text-anchor="middle" fill="#7A828E" font-size="11" font-family="JetBrains Mono, monospace">${fmtSecToHHMM(baseStart + offset)}</text>`;
   }
 
-  // Track rails & labels
   html += `<line x1="${x0}" y1="${yIn}" x2="${x1}" y2="${yIn}" stroke="#D6CFC2" stroke-width="2" />`;
   html += `<line x1="${x0}" y1="${yOut}" x2="${x1}" y2="${yOut}" stroke="#D6CFC2" stroke-width="2" />`;
 
-  html += `<text x="4" y="${yIn + 4}" fill="#15181C" font-size="11.5" font-weight="600">${escapeXml(transfer.from_label)}</text>`;
-  html += `<text x="4" y="${yMid + 4}" fill="#7A828E" font-size="11">${lang === "bg" ? "Прекачв." : "Transfer"}</text>`;
-  html += `<text x="4" y="${yOut + 4}" fill="#15181C" font-size="11.5" font-weight="600">${escapeXml(transfer.to_label)}</text>`;
+  html += `<text x="2" y="${yIn + 4}" fill="#15181C" font-size="11" font-weight="600">${escapeXml(fromBg)}</text>`;
+  html += `<text x="2" y="${yMid + 4}" fill="#7A828E" font-size="10.5">Прекачване</text>`;
+  html += `<text x="2" y="${yOut + 4}" fill="#15181C" font-size="11" font-weight="600">${escapeXml(toBg)}</text>`;
 
-  // Transfer connectors
   incSlice.forEach((arr, idx) => {
     const ready = arr + walk;
     const nextDep = outSlice.find((d) => d >= ready);
@@ -95,7 +94,7 @@ export function renderTransferTimeline(svgEl, transfer, scenario = "baseline", l
     const ly = yMid + stagger;
     const labelY = stagger <= 0 ? ly - 8 : ly + 17;
 
-    const tip = `${transfer.from_label} ${fmtSecToHHMM(arr)} → ${lang === "bg" ? "пеша" : "walk"} ${(walk / 60).toFixed(1)}m → ${transfer.to_label} ${fmtSecToHHMM(nextDep)} (${lang === "bg" ? "чакане" : "wait"} ${(waitSec / 60).toFixed(1)}m)`;
+    const tip = `${fromBg} ${fmtSecToHHMM(arr)} → пеша ${(walk / 60).toFixed(1)} мин → ${toBg} ${fmtSecToHHMM(nextDep)} (чакане ${(waitSec / 60).toFixed(1)} мин)`;
 
     html += `<g>`;
     html += `<title>${escapeXml(tip)}</title>`;
@@ -107,36 +106,33 @@ export function renderTransferTimeline(svgEl, transfer, scenario = "baseline", l
     if (nextDep <= winEnd) {
       html += `<line x1="${xDep.toFixed(1)}" y1="${ly + 4}" x2="${xDep.toFixed(1)}" y2="${yOut - 6}" stroke="${waitColor}" stroke-width="1.3" />`;
     }
-    const labelX = Math.min(x1 - 12, Math.max(x0 + 12, (xReady + xDep) / 2));
-    html += `<text x="${labelX.toFixed(1)}" y="${labelY}" text-anchor="middle" fill="${waitColor}" stroke="#FFFFFF" stroke-width="3" paint-order="stroke" font-size="11" font-weight="600" font-family="JetBrains Mono, monospace">${(waitSec / 60).toFixed(1)}m</text>`;
+    const labelX = Math.min(x1 - 14, Math.max(x0 + 14, (xReady + xDep) / 2));
+    html += `<text x="${labelX.toFixed(1)}" y="${labelY}" text-anchor="middle" fill="${waitColor}" stroke="#FFFFFF" stroke-width="3" paint-order="stroke" font-size="11" font-weight="600" font-family="JetBrains Mono, monospace">${(waitSec / 60).toFixed(1)}м</text>`;
     html += `</g>`;
   });
 
-  // Incoming arrival circles
   incSlice.forEach((arr) => {
-    html += `<circle cx="${toX(arr).toFixed(1)}" cy="${yIn}" r="5" fill="${cIn}" stroke="#fff" stroke-width="1.5"><title>${escapeXml(transfer.from_label)} ${fmtSecToHHMM(arr)}</title></circle>`;
+    html += `<circle cx="${toX(arr).toFixed(1)}" cy="${yIn}" r="5" fill="${cIn}" stroke="#fff" stroke-width="1.5"><title>${escapeXml(fromBg)} · ${fmtSecToHHMM(arr)}</title></circle>`;
   });
 
-  // Outgoing departure markers
   outSlice
     .filter((d) => d >= baseStart && d <= winEnd)
     .forEach((dep) => {
       const x = toX(dep);
-      html += `<rect x="${(x - 5).toFixed(1)}" y="${yOut - 5}" width="10" height="10" rx="2.5" fill="${cOut}" stroke="#fff" stroke-width="1.5"><title>${escapeXml(transfer.to_label)} ${fmtSecToHHMM(dep)}</title></rect>`;
+      html += `<rect x="${(x - 5).toFixed(1)}" y="${yOut - 5}" width="10" height="10" rx="2.5" fill="${cOut}" stroke="#fff" stroke-width="1.5"><title>${escapeXml(toBg)} · ${fmtSecToHHMM(dep)}</title></rect>`;
     });
 
-  // Compact footer legend
   const walkMin = (walk / 60).toFixed(1);
-  html += `<g transform="translate(${x0}, 167)" font-size="11" fill="#525A65">
+  html += `<g transform="translate(${x0}, 169)" font-size="10.5" fill="#525A65">
     <rect x="0" y="-7" width="10" height="7" rx="1.5" fill="#CFC8BA" />
-    <text x="14" y="0">${lang === "bg" ? "Пеша" : "Walk"} ${walkMin}m</text>
-    <rect x="96" y="-7" width="10" height="7" rx="1.5" fill="#16794B" />
-    <text x="110" y="0">&lt;5m</text>
-    <rect x="148" y="-7" width="10" height="7" rx="1.5" fill="#B97810" />
-    <text x="162" y="0">5–9m</text>
+    <text x="14" y="0">Пеша ${walkMin} мин</text>
+    <rect x="102" y="-7" width="10" height="7" rx="1.5" fill="#16794B" />
+    <text x="116" y="0">&lt;5м</text>
+    <rect x="150" y="-7" width="10" height="7" rx="1.5" fill="#B97810" />
+    <text x="164" y="0">5–9м</text>
     <rect x="206" y="-7" width="10" height="7" rx="1.5" fill="#C0362C" />
-    <text x="220" y="0">&gt;9m</text>
-    <text x="274" y="0" fill="#7A828E">${lang === "bg" ? "Посочете за точни часове" : "Hover bars for exact times"}</text>
+    <text x="220" y="0">&gt;9м</text>
+    <text x="260" y="0" fill="#7A828E">Посочете за точни часове</text>
   </g>`;
 
   svgEl.setAttribute("viewBox", `0 0 ${W} ${H}`);
@@ -144,10 +140,9 @@ export function renderTransferTimeline(svgEl, transfer, scenario = "baseline", l
 }
 
 /**
- * Renders side-by-side Before vs. After joint-corridor departure spacing
- * showing bus/tram clumping collapsing into even rhythmic departures.
+ * Renders side-by-side Before vs. After joint-corridor departure spacing.
  */
-export function renderCorridorStrip(svgEl, corridor, lang = "en") {
+export function renderCorridorStrip(svgEl, corridor) {
   const baseDeps = corridor.baseline_departures || [];
   const optDeps = corridor.optimized_departures || [];
   if (!baseDeps.length) {
@@ -156,7 +151,7 @@ export function renderCorridorStrip(svgEl, corridor, lang = "en") {
   }
 
   const startSec = Math.floor(baseDeps[0].t_sec / 300) * 300;
-  const span = 1800; // 30-minute rush slice shows clumps razor-clearly
+  const span = 1800; // 30-min peak slice
   const endSec = startSec + span;
 
   const baseSlice = baseDeps.filter((d) => d.t_sec >= startSec && d.t_sec <= endSec);
@@ -164,7 +159,7 @@ export function renderCorridorStrip(svgEl, corridor, lang = "en") {
 
   const W = 540;
   const H = 166;
-  const x0 = 92;
+  const x0 = 96;
   const x1 = W - 16;
   const toX = (t) => x0 + ((t - startSec) / span) * (x1 - x0);
 
@@ -177,10 +172,9 @@ export function renderCorridorStrip(svgEl, corridor, lang = "en") {
   }
 
   function drawLane(deps, y, label, accentLabelColor) {
-    let lane = `<text x="4" y="${y + 4}" fill="${accentLabelColor}" font-size="11.5" font-weight="600">${escapeXml(label)}</text>`;
+    let lane = `<text x="2" y="${y + 4}" fill="${accentLabelColor}" font-size="11.5" font-weight="600">${escapeXml(label)}</text>`;
     lane += `<line x1="${x0}" y1="${y}" x2="${x1}" y2="${y}" stroke="#D6CFC2" stroke-width="2" />`;
 
-    // Highlight dead gaps > 240s (4 min) and clumps <= 30s
     for (let i = 1; i < deps.length; i++) {
       const gap = deps[i].t_sec - deps[i - 1].t_sec;
       const xa = toX(deps[i - 1].t_sec);
@@ -190,7 +184,6 @@ export function renderCorridorStrip(svgEl, corridor, lang = "en") {
       }
     }
 
-    // Stack markers vertically slightly if multiple vehicles depart within 30s (visible clumping!)
     let stackIdx = 0;
     deps.forEach((d, i) => {
       const x = toX(d.t_sec);
@@ -204,21 +197,22 @@ export function renderCorridorStrip(svgEl, corridor, lang = "en") {
       }
       const cy = y - stackIdx * 9;
       const fill = isClump ? "#C0362C" : modeStroke(d.route, "");
-      lane += `<circle cx="${x.toFixed(1)}" cy="${cy}" r="4.5" fill="${fill}" stroke="#fff" stroke-width="1.2"><title>${escapeXml(d.route)} · ${d.time}${isClump ? " (clumped)" : ""}</title></circle>`;
+      const routeBg = bgRouteLabel(d.route);
+      lane += `<circle cx="${x.toFixed(1)}" cy="${cy}" r="4.5" fill="${fill}" stroke="#fff" stroke-width="1.2"><title>${escapeXml(routeBg)} · ${d.time}${isClump ? " (струпани)" : ""}</title></circle>`;
     });
     return lane;
   }
 
-  html += drawLane(baseSlice, 56, lang === "bg" ? "Преди (ЦГМ)" : "Before (ЦГМ)", "#525A65");
-  html += drawLane(optSlice, 114, lang === "bg" ? "След (0 нови)" : "After (0 Buses)", "#16794B");
+  html += drawLane(baseSlice, 56, "Преди (ЦГМ)", "#525A65");
+  html += drawLane(optSlice, 114, "След (0 нови)", "#16794B");
 
-  html += `<g transform="translate(${x0}, 156)" font-size="11" fill="#525A65">
+  html += `<g transform="translate(${x0}, 156)" font-size="10.5" fill="#525A65">
     <circle cx="4" cy="-4" r="4" fill="#C0362C" />
-    <text x="13" y="0">${lang === "bg" ? "Струпани (≤30 сек)" : "Clumped (≤30s apart)"}</text>
-    <rect x="155" y="-8" width="14" height="7" fill="#C0362C" fill-opacity="0.28" />
-    <text x="174" y="0">${lang === "bg" ? "Дълга пауза (≥4 мин)" : "Long gap (≥4m)"}</text>
-    <circle cx="310" cy="-4" r="4" fill="#2F5D8A" />
-    <text x="319" y="0">${lang === "bg" ? "Равномерен такт" : "Even spacing"}</text>
+    <text x="13" y="0">Струпани (≤30 сек)</text>
+    <rect x="148" y="-8" width="14" height="7" fill="#C0362C" fill-opacity="0.28" />
+    <text x="167" y="0">Дълга пауза (≥4 мин)</text>
+    <circle cx="305" cy="-4" r="4" fill="#2F5D8A" />
+    <text x="314" y="0">Равномерен такт</text>
   </g>`;
 
   svgEl.setAttribute("viewBox", `0 0 ${W} ${H}`);
@@ -228,25 +222,22 @@ export function renderCorridorStrip(svgEl, corridor, lang = "en") {
 /**
  * Renders paired horizontal bars comparing Baseline vs. Optimized wait metrics.
  */
-export function renderWaitComparison(svgEl, transfer, lang = "en") {
+export function renderWaitComparison(svgEl, transfer) {
   const rows = [
     {
-      label: lang === "bg" ? "Средно чакане" : "Mean wait",
+      label: "Средно чакане",
       before: transfer.baseline_mean_wait_s / 60,
       after: transfer.optimized_mean_wait_s / 60,
-      unit: "m",
     },
     {
-      label: lang === "bg" ? "Медиана (P50)" : "Median (P50)",
+      label: "Медиана (P50)",
       before: transfer.baseline_p50_wait_s / 60,
       after: transfer.optimized_p50_wait_s / 60,
-      unit: "m",
     },
     {
-      label: lang === "bg" ? "Най-лошо (P90)" : "Worst-case (P90)",
+      label: "Най-лошо (P90)",
       before: transfer.baseline_p90_wait_s / 60,
       after: transfer.optimized_p90_wait_s / 60,
-      unit: "m",
     },
   ];
 
@@ -255,7 +246,7 @@ export function renderWaitComparison(svgEl, transfer, lang = "en") {
   const rowH = 38;
   const H = rows.length * rowH + 24;
   const xLabel = 118;
-  const barMax = W - xLabel - 66;
+  const barMax = W - xLabel - 76;
 
   let html = "";
   rows.forEach((r, idx) => {
@@ -265,19 +256,17 @@ export function renderWaitComparison(svgEl, transfer, lang = "en") {
     const afterColor = r.after <= r.before ? "#16794B" : "#B97810";
 
     html += `<text x="0" y="${y + 14}" fill="#525A65" font-size="12" font-weight="500">${escapeXml(r.label)}</text>`;
-    // Before bar
     html += `<rect x="${xLabel}" y="${y}" width="${wb.toFixed(1)}" height="9" rx="2" fill="#BEB7AA" />`;
-    html += `<text x="${(xLabel + wb + 6).toFixed(1)}" y="${y + 8}" fill="#7A828E" font-size="11" font-family="JetBrains Mono, monospace">${r.before.toFixed(1)}${r.unit}</text>`;
-    // After bar
+    html += `<text x="${(xLabel + wb + 6).toFixed(1)}" y="${y + 8}" fill="#7A828E" font-size="11" font-family="JetBrains Mono, monospace">${r.before.toFixed(1)} мин</text>`;
     html += `<rect x="${xLabel}" y="${y + 13}" width="${wa.toFixed(1)}" height="9" rx="2" fill="${afterColor}" />`;
-    html += `<text x="${(xLabel + wa + 6).toFixed(1)}" y="${y + 21}" fill="${afterColor}" font-size="11" font-weight="600" font-family="JetBrains Mono, monospace">${r.after.toFixed(1)}${r.unit}</text>`;
+    html += `<text x="${(xLabel + wa + 6).toFixed(1)}" y="${y + 21}" fill="${afterColor}" font-size="11" font-weight="600" font-family="JetBrains Mono, monospace">${r.after.toFixed(1)} мин</text>`;
   });
 
   html += `<g transform="translate(${xLabel}, ${H - 6})" font-size="11" fill="#525A65">
     <rect x="0" y="-8" width="10" height="7" rx="1.5" fill="#BEB7AA" />
-    <text x="14" y="0">${lang === "bg" ? "Текущо ЦГМ" : "Current ЦГМ"}</text>
+    <text x="14" y="0">Текущо ЦГМ</text>
     <rect x="114" y="-8" width="10" height="7" rx="1.5" fill="#16794B" />
-    <text x="128" y="0">${lang === "bg" ? "Оптимизирано (0 нови)" : "Optimized (0 buses)"}</text>
+    <text x="128" y="0">Оптимизирано (0 нови)</text>
   </g>`;
 
   svgEl.setAttribute("viewBox", `0 0 ${W} ${H}`);

@@ -1,219 +1,166 @@
 /**
- * Bilingual EN / BG dictionary and formatting helpers for Sofia Transfer Pulse.
+ * Native Bulgarian localization, smart Sofia place-name title-casing,
+ * and transit label formatting helpers for Sofia Transfer Pulse.
  */
 
-export const I18N = {
-  en: {
-    brand: "Sofia Transfer Pulse",
-    nav_map: "Pulse Map & Timeline",
-    nav_checker: "Check Your Transfer",
-    nav_wins: "Top 10 Quick Wins",
-    nav_proof: "Fleet Proof & Data",
-    kicker: "Open Data Civic Analysis · Sofia Urban Mobility (ЦГМ)",
-    hero_title: "Better Rush-Hour Transfers in Sofia—Without Buying a Single New Bus",
-    hero_lead:
-      "A Monte Carlo & CP-SAT timetable study across 55 Sofia transit hubs and 36 shared corridors. By shifting surface departure offsets in 30-second steps around Sofia's Metro backbone, missed connections and boulevard clumping drop while keeping the fleet 100% unchanged.",
-    meta_schedule: "Analyzed Timetable",
-    meta_mode: "Calibration Mode",
-    meta_validation: "Out-of-Sample Validation",
-    kpi_fleet_label: "Extra Vehicles Required",
-    kpi_corridor_label: "Corridor Clumping EWT Cut",
-    kpi_nearmiss_label: "Near-Miss Transfers (<3m)",
-    kpi_besthub_label: "Best Single Hub Gain",
-    map_section_title: "Sofia Transfer Pulse Map & Synchronization Inspector",
-    map_section_sub:
-      "Click any hub or shared corridor on the map to inspect real timetable departures and toggle Current vs. Zero-Bus Optimized schedules.",
-    btn_current: "Current ЦГМ",
-    btn_optimized: "Optimized (0 Buses)",
-    win_all: "AM + PM",
-    win_am: "AM 07:30–09:30",
-    win_pm: "PM 17:00–19:30",
-    layer_both: "Hubs & Corridors",
-    layer_hubs: "Hubs",
-    layer_corridors: "Corridors",
-    leg_good: "< 5m wait",
-    leg_warn: "5–9m wait",
-    leg_bad: "> 9m wait",
-    leg_corridor: "Shared Corridor",
-    tab_hub: "Hub Transfer Timeline",
-    tab_corridor: "Corridor De-Clumping",
-    checker_title: "Check Your Own Sofia Transfer",
-    checker_sub:
-      "Search any of the 260 audited rush-hour transfer connections to see real wait-time risk, root cause, and annual hours saved for a daily commuter.",
-    lbl_window: "Rush Window",
-    lbl_search: "Filter Hub or Line",
-    lbl_hub: "Transfer Hub",
-    lbl_pair: "Connection (From → To)",
-    wins_title: "Top 10 Zero-Budget Quick Wins",
-    wins_sub:
-      "Click any row to focus the hub or shared corridor on the map and inspect the exact timetable shift.",
-    btn_download_csv: "Download Route Shifts CSV (ЦГМ)",
-    th_type: "Type",
-    th_location: "Hub / Corridor",
-    th_window: "Peak",
-    th_action: "Zero-Bus Action",
-    th_before: "Before",
-    th_after: "After",
-    th_gain: "Gain",
-    proof_title: "Schedule Realism & Fleet-Neutral Engineering Proof",
-    proof_sub:
-      "How unrealistic running times can be absorbed inside existing terminal layovers—and programmatic verification that zero new vehicles are added.",
-    th_route: "Route",
-    th_drift: "Est. Rush Drift",
-    th_add: "Recommended Add",
-    th_layover: "Median Layover",
-    th_feas: "0-Bus Feasibility",
-    fleet_box_title: "Verified Zero-New-Bus Invariants",
-    fleet_box_sub: "Checked programmatically across all daily trips after optimization.",
-    rt_box_title: "Live ЦГМ Telemetry Signal Coverage",
-    footer_left:
-      "Open data source: Sofia Urban Mobility Centre (ЦГМ) GTFS & GTFS-RT (CC BY 4.0) · Basemap © OpenStreetMap contributors.",
-    type_hub: "Hub Transfer",
-    type_corridor: "Joint Corridor",
-    am_short: "AM Rush",
-    pm_short: "PM Rush",
-    walk_label: "Walk",
-    mean_wait: "Mean Wait",
-    p90_wait: "P90 Worst-Case",
-    near_miss: "Near-Miss (<3m)",
-    tail_10m: "10+ Min Wait Risk",
-    sched_ewt: "Scheduled EWT",
-    stoch_ewt: "Stochastic EWT",
-    max_gap: "Max Corridor Gap",
-    annual_saved: "Commuter Time Saved / Yr",
-    btn_show_map: "Focus on Map",
-    btn_copy_share: "Copy Shareable Summary",
-    copied_msg: "Copied to clipboard",
-    absorbable_full: "100% absorbable (0 buses)",
-    absorbable_part: "Tight layover (partial)",
-    root_causes: {
-      schedule_misalignment:
-        "Schedule misalignment: the outgoing vehicle departs just before or too soon after riders walk over from the incoming line.",
-      incoming_delay_drift:
-        "Incoming rush-hour drift: looks acceptable on paper, but real-world surface delays push riders just behind the connecting departure.",
-      headway_beat:
-        "Headway beat cycle: differing intervals between incoming and outgoing lines create periodic long waits that phase alignment softens.",
-      well_aligned:
-        "Already well aligned with minimal excess waiting time.",
-    },
-    cal_dry_run: "Phase 1 Dry-Run (Jan 4 schedule + live RT signals)",
-    cal_empirical: "Empirical Multi-Day Rush-Hour GPS Telemetry",
-  },
-  bg: {
-    brand: "София Трансфер Пулс",
-    nav_map: "Карта и синхронизация",
-    nav_checker: "Провери своето прекачване",
-    nav_wins: "Топ 10 бързи победи",
-    nav_proof: "Доказателство: 0 нови автобуса",
-    kicker: "Отворен граждански анализ · Център за градска мобилност (ЦГМ)",
-    hero_title: "По-бързи прекачвания в София в час пик — без нито един нов автобус",
-    hero_lead:
-      "Монте Карло и CP-SAT оптимизация на разписанията в 55 възела и 36 общи коридора в София. Чрез прецизно отместване на тръгванията (стъпка 30 сек.) около метрото намаляваме изпуснатите връзки и струпването на автобуси при 100% непроменен брой превозни средства.",
-    meta_schedule: "Анализирано разписание",
-    meta_mode: "Режим на калибрация",
-    meta_validation: "Извън-извадкова валидация",
-    kpi_fleet_label: "Нужни нови превозни средства",
-    kpi_corridor_label: "Спад на струпването (EWT)",
-    kpi_nearmiss_label: "Изпуснати „на косъм“ (<3 мин)",
-    kpi_besthub_label: "Най-голям ефект на възел",
-    map_section_title: "Карта на прекачванията и интерактивна времева линия",
-    map_section_sub:
-      "Кликнете върху възел или общ коридор, за да разгледате реалните часове на тръгване и да сравните Текущо vs. Оптимизирано разписание (0 нови автобуса).",
-    btn_current: "Текущо ЦГМ",
-    btn_optimized: "Оптимизирано (0 нови)",
-    win_all: "Сутрин + Вечер",
-    win_am: "Сутрин 07:30–09:30",
-    win_pm: "Вечер 17:00–19:30",
-    layer_both: "Възли и коридори",
-    layer_hubs: "Възли",
-    layer_corridors: "Коридори",
-    leg_good: "< 5 мин чакане",
-    leg_warn: "5–9 мин чакане",
-    leg_bad: "> 9 мин чакане",
-    leg_corridor: "Общ коридор",
-    tab_hub: "Синхронизация на възел",
-    tab_corridor: "Разреждане на коридор",
-    checker_title: "Провери своето прекачване в София",
-    checker_sub:
-      "Потърсете всяка от 260-те анализирани връзки в час пик, за да видите реалния риск от дълго чакане, причината и спестените часове годишно.",
-    lbl_window: "Час пик",
-    lbl_search: "Търси спирка или линия",
-    lbl_hub: "Транспортен възел",
-    lbl_pair: "Връзка (От → Към)",
-    wins_title: "Топ 10 подобрения с бюджет 0 лв.",
-    wins_sub:
-      "Кликнете върху ред, за да приближите възела или коридора на картата и да видите точното отместване в минути.",
-    btn_download_csv: "Свали CSV с отместванията (ЦГМ)",
-    th_type: "Тип",
-    th_location: "Възел / Коридор",
-    th_window: "Пик",
-    th_action: "Корекция (0 нови)",
-    th_before: "Преди",
-    th_after: "След",
-    th_gain: "Полза",
-    proof_title: "Реалистично времепътуване и доказателство за 0 нови автобуса",
-    proof_sub:
-      "Къде закъсненията могат да се поемат в наличния престой на крайните спирки — и автоматична проверка, че броят коли не се увеличава.",
-    th_route: "Линия",
-    th_drift: "Пиково закъснение",
-    th_add: "Препоръч. добавка",
-    th_layover: "Медианен престой",
-    th_feas: "Без нови коли",
-    fleet_box_title: "Потвърдени ограничения (0 нови превозни средства)",
-    fleet_box_sub: "Проверени автоматично върху всички курсове за деня след оптимизацията.",
-    rt_box_title: "Покритие на живите данни от ЦГМ",
-    footer_left:
-      "Отворени данни: Център за градска мобилност (ЦГМ) GTFS & GTFS-RT (CC BY 4.0) · Карта © OpenStreetMap.",
-    type_hub: "Прекачване",
-    type_corridor: "Общ коридор",
-    am_short: "Сутрешен пик",
-    pm_short: "Вечерен пик",
-    walk_label: "Пеша",
-    mean_wait: "Средно чакане",
-    p90_wait: "P90 най-лошо",
-    near_miss: "Изпуснати (<3 мин)",
-    tail_10m: "Риск >10 мин чакане",
-    sched_ewt: "Планово EWT",
-    stoch_ewt: "Стохастично EWT",
-    max_gap: "Макс. интервал",
-    annual_saved: "Спестено време / год.",
-    btn_show_map: "Покажи на картата",
-    btn_copy_share: "Копирай за LinkedIn",
-    copied_msg: "Копирано!",
-    absorbable_full: "100% поемаемо (0 нови)",
-    absorbable_part: "Къс престой (частично)",
-    root_causes: {
-      schedule_misalignment:
-        "Разминаване в разписанието: следващата линия тръгва точно преди или твърде рано след пристигането и ходенето пеша.",
-      incoming_delay_drift:
-        "Пиково закъснение на входящата линия: на хартия връзката изглежда добре, но реалният трафик кара пътниците да я изпускат на косъм.",
-      headway_beat:
-        "Различни интервали: разминаващите се тактове между линиите създават периодични дълги чакания, които фазовото подравняване смекчава.",
-      well_aligned: "Вече добре синхронизирана връзка с минимално излишно чакане.",
-    },
-    cal_dry_run: "Фаза 1 тест (разписание 4 ян. + живи RT сигнали)",
-    cal_empirical: "Емпирични многодневни GPS данни в час пик",
-  },
+export const ROOT_CAUSES_BG = {
+  schedule_misalignment:
+    "Разминаване в разписанието: следващото превозно средство тръгва точно преди или твърде скоро след пристигането и ходенето пеша.",
+  incoming_delay_drift:
+    "Пиково закъснение на входящата линия: на хартия връзката изглежда добре, но реалният трафик кара пътниците да я изпускат на косъм.",
+  headway_beat:
+    "Различни интервали: разминаващите се тактове между двете линии създават периодични дълги чакания, които фазовото подравняване смекчава.",
+  well_aligned: "Вече добре синхронизирана връзка с минимално излишно чакане.",
 };
 
-export function t(lang, key) {
-  return (I18N[lang] && I18N[lang][key]) || I18N.en[key] || key;
+const BG_ACRONYMS = new Set([
+  "ИЕЦ", "СУ", "СК", "ЦСКА", "УАСГ", "НДК", "ЦГМ", "МЦ", "БАН", "БНТ",
+  "БНР", "ВМА", "МВР", "МБАЛ", "СБАЛ", "УМБАЛ", "СО", "ОУ", "АЕЦ", "БДЖ", "ТЕЦ",
+  "М1", "М2", "М3", "М4", "M1", "M2", "M3", "M4", "II", "III", "IV",
+]);
+
+const BG_LOWER_WORDS = new Set([
+  "на", "за", "от", "до", "и", "в", "с", "по", "при", "под", "над", "към", "или",
+]);
+
+const BG_ABBREV_PREFIXES = new Set([
+  "пл.", "ул.", "бул.", "ж.к.", "кв.", "к-с", "ген.", "проф.", "акад.", "д-р", "бл.", "в.з.", "м.", "с.", "гр.", "кв",
+]);
+
+/**
+ * Formats ALL-CAPS Bulgarian GTFS stop/hub names into clean editorial Title Case
+ * while preserving genuine acronyms (НДК, ИЕЦ, СУ, ЦСКА, УАСГ, УМБАЛ) and prefixes (пл., ул., ж.к.).
+ */
+export function formatBgPlace(raw) {
+  if (!raw) return "";
+  const str = String(raw).trim();
+  const spaced = str
+    .replace(/([А-Яа-я]{2,}\.)([А-Яа-я])/g, "$1 $2")
+    .replace(/\s+-\s+/g, " – ");
+
+  if (spaced.includes("→")) {
+    return spaced
+      .split("→")
+      .map((part) => formatBgPlace(part))
+      .join(" → ");
+  }
+
+  const letters = spaced.replace(/[^А-Яа-яA-Za-z]/g, "");
+  const upperLetters = spaced.replace(/[^А-ЯA-Z]/g, "");
+  if (letters.length > 0 && upperLetters.length / letters.length < 0.72) {
+    return spaced;
+  }
+
+  const tokens = spaced.split(/\s+/);
+  return tokens
+    .map((token, idx) => {
+      if (!token) return token;
+      if (token === "–" || token === "-") return token;
+
+      const cleanUpper = token.replace(/^[("']+|[)"',;:]+$/g, "").toUpperCase();
+      if (BG_ACRONYMS.has(cleanUpper)) {
+        return token.toUpperCase();
+      }
+
+      const lower = token.toLowerCase();
+
+      // Single-letter person initials like "Г. М. Димитров" (keep uppercase when followed by another initial or capitalized name, except "с." / "м." at start)
+      if (/^[а-я]\.$/.test(lower) && (idx > 0 || (tokens[idx + 1] && /^[а-яА-Я]\.$/.test(tokens[idx + 1])))) {
+        return lower.toUpperCase();
+      }
+
+      if (BG_ABBREV_PREFIXES.has(lower)) {
+        if (idx === 0) {
+          return lower.charAt(0).toUpperCase() + lower.slice(1);
+        }
+        return lower;
+      }
+
+      if (idx > 0 && BG_LOWER_WORDS.has(lower)) {
+        return lower;
+      }
+
+      if (lower.includes("-")) {
+        return lower
+          .split("-")
+          .map((p, pi) => {
+            if (/^\d+$/.test(p) || (pi > 0 && p.length <= 2)) return p;
+            return p ? p.charAt(0).toUpperCase() + p.slice(1) : p;
+          })
+          .join("-");
+      }
+
+      if (/^[а-я]\.[а-я]\.?$/.test(lower)) {
+        return lower.toUpperCase();
+      }
+
+      return lower.charAt(0).toUpperCase() + lower.slice(1);
+    })
+    .join(" ");
 }
 
-export function fmtMin(seconds) {
-  return `${(seconds / 60).toFixed(1)} min`;
+/**
+ * Localizes English GTFS route labels into native Bulgarian:
+ * "Metro M1" -> "Метро М1", "Tram 15" -> "Трамвай 15",
+ * "Trolley E186" -> "Тролей E186", "Bus 404" -> "Автобус 404".
+ */
+export function bgRouteLabel(label) {
+  if (!label) return "";
+  return String(label)
+    .replace(/\bMetro\s+M(\d+)/gi, "Метро М$1")
+    .replace(/\bMetro\b/gi, "Метро")
+    .replace(/\bTram\b/gi, "Трамвай")
+    .replace(/\bTrolley\b/gi, "Тролей")
+    .replace(/\bBus\b/gi, "Автобус");
 }
 
-export function fmtMinShort(seconds, lang = "en") {
-  const unit = lang === "bg" ? "мин" : "m";
-  return `${(seconds / 60).toFixed(1)}${unit}`;
+/**
+ * Localizes quick-win action & metric text strings coming from showcase_bundle.json.
+ */
+export function localizeActionBg(action) {
+  if (!action) return "";
+  return bgRouteLabel(action)
+    .replace(/\bmin\b/g, "мин")
+    .replace(/(\d)m\b/g, "$1 мин");
 }
 
-export function fmtShift(seconds, lang = "en") {
-  if (!seconds) return lang === "bg" ? "0 мин" : "0m";
+export function localizeMetricBg(metric) {
+  if (!metric) return "";
+  return String(metric)
+    .replace(/\bmin wait\b/gi, "мин чакане")
+    .replace(/\bmin\b/gi, "мин")
+    .replace(/\bsched\b/gi, "план")
+    .replace(/\bclump\b/gi, "струпв.")
+    .replace(/(\d+(?:\.\d+)?)s\b/g, "$1 сек");
+}
+
+export function localizeQuickWinTitleBg(win) {
+  const place = formatBgPlace(win.hub_or_corridor_bg || win.hub_or_corridor_en);
+  if (win.category === "joint_corridor") {
+    const match = String(win.title || "").match(/\((\d+)\s+lines?\)/i);
+    const countPart = match ? ` (${match[1]} линии)` : "";
+    return `Коридор: ${place}${countPart}`;
+  }
+  const colonIdx = String(win.title || "").indexOf(":");
+  const routesPart = colonIdx >= 0 ? bgRouteLabel(win.title.slice(colonIdx + 1).trim()) : "";
+  return routesPart ? `${place}: ${routesPart}` : place;
+}
+
+export function fmtMinBg(seconds) {
+  return `${(seconds / 60).toFixed(1)} мин`;
+}
+
+export function fmtShiftBg(seconds) {
+  if (!seconds) return "0 мин";
   const sign = seconds > 0 ? "+" : "";
   const mins = (seconds / 60).toFixed(1).replace(/\.0$/, "");
-  return `${sign}${mins} ${lang === "bg" ? "мин" : "min"}`;
+  return `${sign}${mins} мин`;
+}
+
+export function fmtWindowBg(win, short = false) {
+  if (win === "AM_RUSH") return short ? "Сутрин" : "Сутрешен пик (07:30–09:30)";
+  if (win === "PM_RUSH") return short ? "Вечер" : "Вечерен пик (17:00–19:30)";
+  return "Сутрин + Вечер";
 }
 
 export function fmtSecToHHMM(sec) {
@@ -223,15 +170,21 @@ export function fmtSecToHHMM(sec) {
   return `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
 }
 
+export function fmtIntBg(n) {
+  return Math.round(Number(n) || 0)
+    .toString()
+    .replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+}
+
 export function modeClass(label, mode) {
   const upper = String(label || "").toUpperCase();
-  if (upper.includes("M1")) return "metro-m1";
-  if (upper.includes("M2")) return "metro-m2";
-  if (upper.includes("M3")) return "metro-m3";
-  if (upper.includes("M4")) return "metro-m4";
+  if (upper.includes("M1") || upper.includes("М1")) return "metro-m1";
+  if (upper.includes("M2") || upper.includes("М2")) return "metro-m2";
+  if (upper.includes("M3") || upper.includes("М3")) return "metro-m3";
+  if (upper.includes("M4") || upper.includes("М4")) return "metro-m4";
   const m = String(mode || "").toLowerCase();
-  if (m.includes("tram") || upper.startsWith("TRAM")) return "mode-tram";
-  if (m.includes("trolley") || upper.startsWith("TROLLEY")) return "mode-trolley";
+  if (m.includes("tram") || upper.includes("TRAM") || upper.includes("ТРАМВАЙ")) return "mode-tram";
+  if (m.includes("trolley") || upper.includes("TROLLEY") || upper.includes("ТРОЛЕЙ")) return "mode-trolley";
   return "mode-bus";
 }
 
@@ -239,9 +192,4 @@ export function waitStatusColor(waitSec) {
   if (waitSec < 300) return "#16794B";
   if (waitSec <= 540) return "#B97810";
   return "#C0362C";
-}
-
-export function pickName(obj, enKey, bgKey, lang) {
-  if (lang === "bg") return obj[bgKey] || obj[enKey] || "";
-  return obj[enKey] || obj[bgKey] || "";
 }
