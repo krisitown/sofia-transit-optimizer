@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sofia Transfer Pulse — Zero-New-Bus Public Transit Optimizer</title>
+  <meta name="description" content="Interactive map, transfer synchronization timeline, and commute checker showing how shifting Sofia bus, tram, and trolleybus schedules cuts rush-hour transfer waits and corridor clumping with 0 extra vehicles." />
+  <meta property="og:title" content="Sofia Transfer Pulse — Zero-New-Bus Public Transit Optimizer" />
+  <meta property="og:description" content="Open-data analysis and Monte Carlo timetable optimization for Sofia public transport (ЦГМ): better transfers and smoother corridors with zero extra buses." />
+  <meta property="og:type" content="website" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23F6F4EF'/%3E%3Crect x='5' y='6' width='4.5' height='20' rx='1' fill='%23C83E37'/%3E%3Crect x='11' y='6' width='4.5' height='20' rx='1' fill='%231F64B4'/%3E%3Crect x='17' y='6' width='4.5' height='20' rx='1' fill='%231E8750'/%3E%3Crect x='23' y='6' width='4.5' height='20' rx='1' fill='%23D99B16'/%3E%3C/svg%3E" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,500;8..60,600;8..60,700&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container">
+      <div class="topbar">
+        <a href="#map-section" class="brand-mark">
+          <span class="brand-stripe" aria-hidden="true">
+            <span style="background: var(--mode-m1)"></span>
+            <span style="background: var(--mode-m2)"></span>
+            <span style="background: var(--mode-m3)"></span>
+            <span style="background: var(--mode-m4)"></span>
+          </span>
+          <span data-i18n="brand">Sofia Transfer Pulse</span>
+        </a>
+
+        <nav class="topbar-nav" aria-label="Primary sections">
+          <a href="#map-section" data-i18n="nav_map">Pulse Map &amp; Timeline</a>
+          <a href="#checker-section" data-i18n="nav_checker">Check Your Transfer</a>
+          <a href="#quickwins-section" data-i18n="nav_wins">Top 10 Quick Wins</a>
+          <a href="#proof-section" data-i18n="nav_proof">Fleet Proof &amp; Data</a>
+        </nav>
+
+        <div class="lang-switch" role="group" aria-label="Language switch">
+          <button id="langEn" type="button" class="active">EN</button>
+          <button id="langBg" type="button">БГ</button>
+        </div>
+      </div>
+
+      <div class="masthead">
+        <div>
+          <p class="masthead-kicker" data-i18n="kicker">Open Data Civic Analysis · Sofia Urban Mobility (ЦГМ)</p>
+          <h1 data-i18n="hero_title">Better Rush-Hour Transfers in Sofia—Without Buying a Single New Bus</h1>
+          <p class="masthead-lead" data-i18n="hero_lead">
+            A Monte Carlo &amp; CP-SAT timetable study across 55 Sofia transit hubs and 36 shared corridors. By shifting surface departure offsets in 30-second steps around Sofia's Metro backbone, missed connections and boulevard clumping drop while keeping the fleet 100% unchanged.
+          </p>
+        </div>
+
+        <aside class="masthead-meta" aria-label="Dataset snapshot summary">
+          <div class="masthead-meta-row">
+            <span data-i18n="meta_schedule">Analyzed Timetable</span>
+            <strong id="metaServiceDate" class="mono">2027-01-04 (16,280 trips)</strong>
+          </div>
+          <div class="masthead-meta-row">
+            <span data-i18n="meta_mode">Calibration Mode</span>
+            <strong id="metaCalMode">Phase 1 Dry-Run (Open GTFS + Live RT)</strong>
+          </div>
+          <div class="masthead-meta-row">
+            <span data-i18n="meta_validation">Out-of-Sample Validation</span>
+            <strong id="metaScenarios" class="mono">500 held-out rush scenarios</strong>
+          </div>
+        </aside>
+      </div>
+
+      <div class="kpi-strip" id="kpiStrip" aria-label="Headline optimization results">
+        <div class="kpi-cell">
+          <div class="kpi-label" data-i18n="kpi_fleet_label">Extra Vehicles Required</div>
+          <div class="kpi-value good mono" id="kpiExtraVehicles">0</div>
+          <div class="kpi-sub" id="kpiFleetSub">755 → 755 peak fleet · Metro M1–M4 locked</div>
+        </div>
+        <div class="kpi-cell">
+          <div class="kpi-label" data-i18n="kpi_corridor_label">Corridor Clumping EWT Cut</div>
+          <div class="kpi-value good mono" id="kpiCorridorCut">-20.4%</div>
+          <div class="kpi-sub" id="kpiCorridorSub">31.4s → 25.0s scheduled across 36 corridors</div>
+        </div>
+        <div class="kpi-cell">
+          <div class="kpi-label" data-i18n="kpi_nearmiss_label">Near-Miss Transfers (&lt;3m)</div>
+          <div class="kpi-value good mono" id="kpiNearMissCut">-7.1%</div>
+          <div class="kpi-sub" id="kpiNearMissSub">23.4% → 21.8% held-out rush-hour rate</div>
+        </div>
+        <div class="kpi-cell">
+          <div class="kpi-label" data-i18n="kpi_besthub_label">Best Single Hub Gain</div>
+          <div class="kpi-value good mono" id="kpiBestHub">-41.5%</div>
+          <div class="kpi-sub" id="kpiBestHubSub">Beli Dunav: Tram 6 → M2 (4.1m → 2.4m)</div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- SECTION 1: FLAGSHIP MAP + INTERACTIVE TIMELINE INSPECTOR -->
+    <section id="map-section" aria-labelledby="mapSectionHeading">
+      <div class="section-header">
+        <div>
+          <h2 id="mapSectionHeading" class="section-title" data-i18n="map_section_title">Sofia Transfer Pulse Map &amp; Synchronization Inspector</h2>
+          <p class="section-subtitle" data-i18n="map_section_sub">Click any hub or shared corridor on the map to inspect real timetable departures and toggle Current vs. Zero-Bus Optimized schedules.</p>
+        </div>
+
+        <div class="control-bar">
+          <div class="segmented" role="group" aria-label="Schedule scenario toggle">
+            <button id="scenarioBaseline" type="button" class="active" data-i18n="btn_current">Current ЦГМ</button>
+            <button id="scenarioOptimized" type="button" data-i18n="btn_optimized">Optimized (0 Buses)</button>
+          </div>
+
+          <div class="segmented" role="group" aria-label="Rush hour window filter">
+            <button id="windowAll" type="button" class="active" data-i18n="win_all">AM + PM</button>
+            <button id="windowAm" type="button" data-i18n="win_am">AM 07:30–09:30</button>
+            <button id="windowPm" type="button" data-i18n="win_pm">PM 17:00–19:30</button>
+          </div>
+
+          <div class="segmented" role="group" aria-label="Map layer toggle">
+            <button id="layerBoth" type="button" class="active" data-i18n="layer_both">Hubs &amp; Corridors</button>
+            <button id="layerHubs" type="button" data-i18n="layer_hubs">Hubs</button>
+            <button id="layerCorridors" type="button" data-i18n="layer_corridors">Corridors</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="workspace-grid">
+        <div class="map-frame">
+          <div id="sofiaMap" aria-label="Interactive Sofia transit transfer and corridor map"></div>
+          <div class="map-legend">
+            <div class="legend-group">
+              <span class="legend-item"><span class="dot" style="background: var(--status-good)"></span><span data-i18n="leg_good">&lt; 5m wait</span></span>
+              <span class="legend-item"><span class="dot" style="background: var(--status-warn)"></span><span data-i18n="leg_warn">5–9m wait</span></span>
+              <span class="legend-item"><span class="dot" style="background: var(--status-bad)"></span><span data-i18n="leg_bad">&gt; 9m wait</span></span>
+              <span class="legend-item"><span class="diamond" style="background: var(--accent)"></span><span data-i18n="leg_corridor">Shared Corridor</span></span>
+            </div>
+            <div class="legend-group" aria-label="Sofia Metro lines">
+              <span class="legend-item"><span class="line-swatch" style="background: var(--mode-m1)"></span>M1</span>
+              <span class="legend-item"><span class="line-swatch" style="background: var(--mode-m2)"></span>M2</span>
+              <span class="legend-item"><span class="line-swatch" style="background: var(--mode-m3)"></span>M3</span>
+              <span class="legend-item"><span class="line-swatch" style="background: var(--mode-m4)"></span>M4</span>
+            </div>
+          </div>
+        </div>
+
+        <aside class="inspector-panel" aria-label="Hub and corridor detail inspector">
+          <div class="inspector-tabs" role="tablist">
+            <button id="tabHub" type="button" role="tab" aria-selected="true" class="active" data-i18n="tab_hub">Hub Transfer Timeline</button>
+            <button id="tabCorridor" type="button" role="tab" aria-selected="false" data-i18n="tab_corridor">Corridor De-Clumping</button>
+          </div>
+
+          <div id="inspectorBody" class="inspector-body">
+            <!-- Populated dynamically by js/app.js -->
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- SECTION 2: CHECK YOUR OWN TRANSFER CITIZEN WIDGET -->
+    <section id="checker-section" aria-labelledby="checkerHeading">
+      <div class="section-header">
+        <div>
+          <h2 id="checkerHeading" class="section-title" data-i18n="checker_title">Check Your Own Sofia Transfer</h2>
+          <p class="section-subtitle" data-i18n="checker_sub">Search any of the 260 audited rush-hour transfer connections to see real wait-time risk, root cause, and annual hours saved for a daily commuter.</p>
+        </div>
+      </div>
+
+      <div class="checker-surface">
+        <div class="checker-controls">
+          <div class="field">
+            <label for="checkerWindow" data-i18n="lbl_window">Rush Window</label>
+            <select id="checkerWindow">
+              <option value="ALL">AM + PM</option>
+              <option value="AM_RUSH">AM (07:30–09:30)</option>
+              <option value="PM_RUSH">PM (17:00–19:30)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="checkerSearch" data-i18n="lbl_search">Filter Hub or Line</label>
+            <input id="checkerSearch" type="search" placeholder="e.g. Vasil Levski, Tram 15, M1, Beli Dunav..." />
+          </div>
+          <div class="field">
+            <label for="checkerHub" data-i18n="lbl_hub">Transfer Hub</label>
+            <select id="checkerHub"></select>
+          </div>
+          <div class="field">
+            <label for="checkerPair" data-i18n="lbl_pair">Connection (From → To)</label>
+            <select id="checkerPair"></select>
+          </div>
+        </div>
+
+        <div id="checkerResult" class="checker-result">
+          <!-- Populated dynamically by js/app.js -->
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 3: TOP 10 QUICK WINS POLICY DECK -->
+    <section id="quickwins-section" aria-labelledby="quickWinsHeading">
+      <div class="section-header">
+        <div>
+          <h2 id="quickWinsHeading" class="section-title" data-i18n="wins_title">Top 10 Zero-Budget Quick Wins</h2>
+          <p class="section-subtitle" data-i18n="wins_sub">Click any row to focus the hub or shared corridor on the map and inspect the exact timetable shift.</p>
+        </div>
+        <a id="downloadShiftsBtn" class="btn" href="./data/stop_times_shifts.csv" download="sofia_zero_bus_route_shifts.csv" data-i18n="btn_download_csv">
+          Download Route Shifts CSV (ЦГМ)
+        </a>
+      </div>
+
+      <div class="policy-surface">
+        <div class="table-scroll">
+          <table class="data-table" id="quickWinsTable">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th data-i18n="th_type">Type</th>
+                <th data-i18n="th_location">Hub / Corridor</th>
+                <th data-i18n="th_window">Peak</th>
+                <th data-i18n="th_action">Zero-Bus Action</th>
+                <th data-i18n="th_before">Before</th>
+                <th data-i18n="th_after">After</th>
+                <th data-i18n="th_gain">Gain</th>
+              </tr>
+            </thead>
+            <tbody id="quickWinsBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 4: RUNNING-TIME RECALIBRATION + FLEET-NEUTRAL PROOF -->
+    <section id="proof-section" aria-labelledby="proofHeading">
+      <div class="section-header">
+        <div>
+          <h2 id="proofHeading" class="section-title" data-i18n="proof_title">Schedule Realism &amp; Fleet-Neutral Engineering Proof</h2>
+          <p class="section-subtitle" data-i18n="proof_sub">How unrealistic running times can be absorbed inside existing terminal layovers—and cryptographic-style verification that zero new vehicles are added.</p>
+        </div>
+      </div>
+
+      <div class="two-col-section">
+        <div class="policy-surface">
+          <div class="table-scroll">
+            <table class="data-table" id="runtimeTable">
+              <thead>
+                <tr>
+                  <th data-i18n="th_route">Route</th>
+                  <th data-i18n="th_drift">Est. Rush Drift</th>
+                  <th data-i18n="th_add">Recommended Add</th>
+                  <th data-i18n="th_layover">Median Layover</th>
+                  <th data-i18n="th_feas">0-Bus Feasibility</th>
+                </tr>
+              </thead>
+              <tbody id="runtimeBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="proof-panel">
+          <h3 class="chart-title" style="font-size: 15px; margin-bottom: 4px;" data-i18n="fleet_box_title">Verified Zero-New-Bus Invariants</h3>
+          <p class="inspector-sub" data-i18n="fleet_box_sub">Checked programmatically across all 16,280 daily trips after optimization.</p>
+          <ul class="proof-list" id="fleetProofList"></ul>
+
+          <div class="chart-block" style="margin-top: 16px;">
+            <div class="chart-header">
+              <h4 class="chart-title" data-i18n="rt_box_title">Live ЦГМ Telemetry Signal Coverage</h4>
+              <span id="rtJoinBadge" class="chart-note">100.0% GTFS join</span>
+            </div>
+            <p class="inspector-sub" id="rtSummaryText"></p>
+            <div class="telemetry-bar" id="occupancyBar" aria-label="Live vehicle occupancy distribution"></div>
+            <div class="telemetry-legend" id="occupancyLegend"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div data-i18n="footer_left">
+        Open data source: Sofia Urban Mobility Centre (ЦГМ) GTFS &amp; GTFS-RT (CC BY 4.0) · Basemap © OpenStreetMap contributors.
+      </div>
+      <div class="mono" id="footerMeta">Phase 1 Static Showcase</div>
+    </div>
+  </footer>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
