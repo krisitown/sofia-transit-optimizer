@@ -13,6 +13,7 @@ import duckdb
 
 from sofia_optimizer.gtfs_utils import format_gtfs_time
 from sofia_optimizer.models import AuditResult, ETLResult, OptimizationResult
+from sofia_optimizer.optimizer import classify_trip_regimes
 
 
 def _atomic_write_text(path: Path, text: str) -> None:
@@ -119,7 +120,7 @@ def export_showcase_bundle(
         transfer_cards.append(item)
 
     bundle: dict[str, Any] = {
-        "schema_version": "1.0.0",
+        "schema_version": "1.1.0",
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
         "metadata": {
             "project": "Sofia Zero-Budget Timetable Optimizer (Phase 1)",
@@ -131,6 +132,8 @@ def export_showcase_bundle(
             "date_resolution_note": audit.date_resolution_note,
             "calibration_mode": opt.calibration_mode,
             "calibration_reason": etl.rt_telemetry.calibration_reason,
+            "regime_mode": opt.fleet_neutral_proof.regime_mode,
+            "shift_granularity_s": opt.fleet_neutral_proof.shift_granularity_s,
             "active_trips_total": audit.active_trips_total,
             "active_routes_total": audit.active_routes_total,
             "active_surface_routes_rush": audit.active_surface_routes_rush,
@@ -167,87 +170,90 @@ def export_gtfs_patch(
     out_dir: Path,
     preview_max_rows: int = 50000,
 ) -> dict[str, Path]:
-    """Export ЦГМ/SofiaPlan-ready GTFS shift CSV and valid patched `stop_times.txt` preview."""
+    """Export ЦГМ/SofiaPlan-ready AM/PM regime shift CSV and valid patched `stop_times.txt` preview."""
     patch_dir = out_dir.expanduser().resolve() / "gtfs_patch"
     patch_dir.mkdir(parents=True, exist_ok=True)
 
-    # 1) Route shift table (`stop_times_shifts.csv`)
+    # 1) Clean AM / Midday / PM route shift table (`stop_times_shifts.csv`)
     shifts_csv = patch_dir / "stop_times_shifts.csv"
-    shift_map: dict[str, int] = {}
+    regime_shifts: dict[tuple[str, str], int] = {}
     with open(shifts_csv, "w", encoding="utf-8", newline="") as fh:
         writer = csv.writer(fh)
         writer.writerow(
             [
                 "route_id",
-                "route_short_name",
-                "mode",
                 "route_label",
-                "shift_sec",
-                "shift_min",
-                "shift_steps_30s",
-                "rush_headway_s",
-                "max_allowed_shift_s",
-                "trips_shifted",
+                "mode",
+                "shift_am_min",
+                "shift_midday_min",
+                "shift_pm_min",
+                "am_trips_shifted",
+                "pm_trips_shifted",
+                "midday_trips_untouched",
+                "min_transition_layover_before_min",
+                "min_transition_layover_after_min",
                 "blocks_count",
-                "first_trip_before",
-                "first_trip_after",
-                "last_trip_before",
-                "last_trip_after",
-                "min_block_layover_before_s",
-                "min_block_layover_after_s",
-                "fleet_neutral",
             ]
         )
         for d in opt.route_shifts:
-            shift_map[d.route_id] = d.shift_sec
+            regime_shifts[(d.route_id, "AM_RUSH")] = d.shift_am_s
+            regime_shifts[(d.route_id, "PM_RUSH")] = d.shift_pm_s
+            before_min = (
+                round(d.min_transition_layover_before_s / 60.0, 1)
+                if d.min_transition_layover_before_s is not None
+                else ""
+            )
+            after_min = (
+                round(d.min_transition_layover_after_s / 60.0, 1)
+                if d.min_transition_layover_after_s is not None
+                else ""
+            )
             writer.writerow(
                 [
                     d.route_id,
-                    d.route_short_name,
-                    d.mode,
                     d.route_label,
-                    d.shift_sec,
-                    round(d.shift_sec / 60.0, 2),
-                    d.shift_steps_30s,
-                    d.rush_headway_s,
-                    d.max_allowed_shift_s,
-                    d.trips_shifted,
+                    d.mode,
+                    d.shift_am_s // 60,
+                    d.shift_midday_s // 60,
+                    d.shift_pm_s // 60,
+                    d.am_trips_shifted,
+                    d.pm_trips_shifted,
+                    d.midday_trips_untouched,
+                    before_min,
+                    after_min,
                     d.blocks_count,
-                    d.first_trip_before,
-                    d.first_trip_after,
-                    d.last_trip_before,
-                    d.last_trip_after,
-                    d.min_block_layover_before_s if d.min_block_layover_before_s is not None else "",
-                    d.min_block_layover_after_s if d.min_block_layover_after_s is not None else "",
-                    "TRUE" if opt.fleet_neutral_proof.verified else "FALSE",
                 ]
             )
 
-    # 2) Valid GTFS patched `stop_times_preview.txt` for shifted rush-hour trips
-    shifted_rids = [(rid, sec) for rid, sec in shift_map.items() if sec != 0]
-    preview_txt = patch_dir / "stop_times_preview.txt"
+    # 2) Valid GTFS patched `stop_times_preview.txt` applying exact per-trip AM/PM regime shifts
+    trip_regimes, trips_by_route = classify_trip_regimes(con)
+    shifted_trips: list[tuple[str, int]] = []
+    for rid, trips in trips_by_route.items():
+        s_am = regime_shifts.get((rid, "AM_RUSH"), 0)
+        s_pm = regime_shifts.get((rid, "PM_RUSH"), 0)
+        if s_am == 0 and s_pm == 0:
+            continue
+        for t in trips:
+            reg = trip_regimes.get(t.trip_id, "OFF_PEAK")
+            sh = s_am if reg == "AM_RUSH" else (s_pm if reg == "PM_RUSH" else 0)
+            if sh != 0:
+                shifted_trips.append((t.trip_id, sh))
 
-    if shifted_rids:
-        con.execute("CREATE OR REPLACE TEMP TABLE route_shift_patch (route_id VARCHAR, shift_sec INTEGER)")
-        con.executemany("INSERT INTO route_shift_patch VALUES (?, ?)", shifted_rids)
+    preview_txt = patch_dir / "stop_times_preview.txt"
+    if shifted_trips:
+        con.execute("CREATE OR REPLACE TEMP TABLE trip_shift_patch (trip_id VARCHAR, shift_sec INTEGER)")
+        con.executemany("INSERT INTO trip_shift_patch VALUES (?, ?)", shifted_trips)
 
         rows = con.execute(
             f"""
-            WITH shifted_rush_trips AS (
-                SELECT DISTINCT st.trip_id, p.shift_sec
-                FROM active_stop_times st
-                JOIN route_shift_patch p ON p.route_id = st.route_id
-                WHERE (st.departure_sec BETWEEN 27000 AND 34200)
-                   OR (st.departure_sec BETWEEN 61200 AND 70200)
-            )
             SELECT
                 st.trip_id,
-                st.arrival_sec + srt.shift_sec AS new_arr_sec,
-                st.departure_sec + srt.shift_sec AS new_dep_sec,
+                st.arrival_sec + p.shift_sec AS new_arr_sec,
+                st.departure_sec + p.shift_sec AS new_dep_sec,
                 st.stop_id,
                 st.stop_sequence
             FROM active_stop_times st
-            JOIN shifted_rush_trips srt ON srt.trip_id = st.trip_id
+            JOIN trip_shift_patch p ON p.trip_id = st.trip_id
             ORDER BY st.route_id, st.trip_id, st.stop_sequence
             LIMIT {int(preview_max_rows)}
             """

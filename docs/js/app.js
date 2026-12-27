@@ -1,6 +1,8 @@
 /**
- * Main controller for Sofia Transfer Pulse (100% Bulgarian, simplified intuitive UX).
- * Loads precomputed real Sofia GTFS + Monte Carlo optimization bundle.
+ * Main controller for Sofia Transfer Pulse (100% Bulgarian).
+ * Supports independent AM/PM 1-minute regimes (Midday untouched),
+ * interactive Before/After map + timeline, Old vs. New timetable view,
+ * corridor de-clumping strip, and Check Your Own Transfer widget.
  */
 
 import { renderCorridorStrip, renderTransferTimeline, renderWaitComparison } from "./charts.js";
@@ -20,12 +22,13 @@ import {
 import { SofiaPulseMap } from "./map.js";
 
 const state = {
-  scenario: "baseline", // 'baseline' | 'optimized'
-  windowFilter: "ALL",  // 'ALL' | 'AM_RUSH' | 'PM_RUSH'
-  inspectorTab: "hub",  // 'hub' | 'corridor'
+  scenario: "baseline",   // 'baseline' | 'optimized'
+  windowFilter: "ALL",    // 'ALL' | 'AM_RUSH' | 'PM_RUSH'
+  inspectorTab: "hub",    // 'hub' | 'timetable' | 'corridor'
   selectedHubId: null,
   selectedPairId: null,
   selectedCorridorId: null,
+  selectedRouteId: null,  // optional manual override in Old vs. New tab
   checkerWindow: "ALL",
   checkerSearch: "",
   checkerHubId: null,
@@ -82,6 +85,15 @@ function computeDisplayHubs(windowFilter) {
     .filter(Boolean);
 }
 
+function getActiveTransferPair() {
+  const pairs = filteredTransfers(state.windowFilter).filter((p) => p.hub_id === state.selectedHubId);
+  const hub = state.bundle.hubs.find((h) => h.hub_id === state.selectedHubId) || state.bundle.hubs[0];
+  const hubPairs = pairs.length ? pairs : state.bundle.transfers.filter((p) => p.hub_id === hub.hub_id);
+  hubPairs.sort((a, b) => b.wait_saved_s - a.wait_saved_s);
+  const activePair = hubPairs.find((p) => p.pair_id === state.selectedPairId) || hubPairs[0] || null;
+  return { hub, hubPairs, activePair };
+}
+
 function setScenario(nextScenario) {
   state.scenario = nextScenario;
   syncToggleButtons();
@@ -93,7 +105,7 @@ function renderMasthead() {
   const { metadata, headline_gains: g, fleet_neutral_proof: fp } = state.bundle;
 
   el("kpiExtraVehicles").textContent = String(fp.extra_vehicles_required);
-  el("kpiFleetSub").textContent = `Същите ${fp.baseline_peak_concurrent_vehicles} превозни средства в час пик · Метро М1–М4 без промяна`;
+  el("kpiFleetSub").textContent = `${fp.baseline_peak_concurrent_vehicles} → ${fp.optimized_peak_concurrent_vehicles} пикови превозни средства · Метро М1–М4 без промяна`;
 
   const bestTransfer = [...state.bundle.transfers].sort((a, b) => b.wait_saved_pct - a.wait_saved_pct)[0];
   if (bestTransfer) {
@@ -129,7 +141,7 @@ function renderMap() {
     corridors: uniqueCorridors,
     scenario: state.scenario,
     layerMode: "both",
-    selectedHubId: state.inspectorTab === "hub" ? state.selectedHubId : null,
+    selectedHubId: state.inspectorTab !== "corridor" ? state.selectedHubId : null,
     selectedCorridorId: state.inspectorTab === "corridor" ? state.selectedCorridorId : null,
   });
 }
@@ -139,6 +151,8 @@ function renderInspector() {
 
   el("tabHub").classList.toggle("active", state.inspectorTab === "hub");
   el("tabHub").setAttribute("aria-selected", String(state.inspectorTab === "hub"));
+  el("tabTimetable").classList.toggle("active", state.inspectorTab === "timetable");
+  el("tabTimetable").setAttribute("aria-selected", String(state.inspectorTab === "timetable"));
   el("tabCorridor").classList.toggle("active", state.inspectorTab === "corridor");
   el("tabCorridor").setAttribute("aria-selected", String(state.inspectorTab === "corridor"));
 
@@ -146,13 +160,12 @@ function renderInspector() {
     renderCorridorInspector(body);
     return;
   }
+  if (state.inspectorTab === "timetable") {
+    renderTimetableInspector(body);
+    return;
+  }
 
-  const pairs = filteredTransfers(state.windowFilter).filter((p) => p.hub_id === state.selectedHubId);
-  const hub = state.bundle.hubs.find((h) => h.hub_id === state.selectedHubId) || state.bundle.hubs[0];
-  const hubPairs = pairs.length ? pairs : state.bundle.transfers.filter((p) => p.hub_id === hub.hub_id);
-  hubPairs.sort((a, b) => b.wait_saved_s - a.wait_saved_s);
-
-  let activePair = hubPairs.find((p) => p.pair_id === state.selectedPairId) || hubPairs[0];
+  const { hub, hubPairs, activePair } = getActiveTransferPair();
   if (!activePair) {
     body.innerHTML = `<p class="inspector-sub">Няма анализирани прекачвания за този избор.</p>`;
     return;
@@ -168,13 +181,14 @@ function renderInspector() {
   const badgeClass = savedPct >= 8 ? "good" : savedPct > 0 ? "warn" : "bad";
 
   const shiftParts = [];
-  if (activePair.from_shift_s) shiftParts.push(`${bgRouteLabel(activePair.from_label)} ${fmtShiftBg(activePair.from_shift_s)}`);
-  if (activePair.to_shift_s) shiftParts.push(`${bgRouteLabel(activePair.to_label)} ${fmtShiftBg(activePair.to_shift_s)}`);
+  const winSuffix = activePair.window === "AM_RUSH" ? "сутрин" : "вечер";
+  if (activePair.from_shift_s) shiftParts.push(`${bgRouteLabel(activePair.from_label)} ${fmtShiftBg(activePair.from_shift_s)} (${winSuffix})`);
+  if (activePair.to_shift_s) shiftParts.push(`${bgRouteLabel(activePair.to_label)} ${fmtShiftBg(activePair.to_shift_s)} (${winSuffix})`);
   const actionStr = shiftParts.length ? shiftParts.join(" · ") : "Без промяна (вече синхронизирана)";
 
   const isOpt = state.scenario === "optimized";
   const ctaSummary = isOpt
-    ? `<strong>След оптимизацията:</strong> преместваме <strong>${escapeHtml(actionStr)}</strong> → чакането пада на <strong>${fmtMinBg(activePair.optimized_mean_wait_s)}</strong> (0 нови автобуса).`
+    ? `<strong>След оптимизацията:</strong> преместваме <strong>${escapeHtml(actionStr)}</strong> → чакането пада на <strong>${fmtMinBg(activePair.optimized_mean_wait_s)}</strong> (денем без промяна, 0 нови автобуса).`
     : `<strong>Как е СЕГА:</strong> чакате средно <strong>${fmtMinBg(activePair.baseline_mean_wait_s)}</strong>, а в <strong>${(activePair.baseline_near_miss_rate * 100).toFixed(0)}%</strong> изпускате връзката на косъм.`;
 
   body.innerHTML = `
@@ -240,8 +254,9 @@ function renderInspector() {
       </div>
     </div>
 
-    <div class="action-note">
-      <strong>Защо се чака сега?</strong> ${escapeHtml(ROOT_CAUSES_BG[activePair.root_cause_before] || "")}
+    <div class="action-note" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+      <span style="flex:1;min-width:180px;"><strong>Защо се чака сега?</strong> ${escapeHtml(ROOT_CAUSES_BG[activePair.root_cause_before] || "")}</span>
+      <button id="openTimetableFromHub" type="button" class="btn" style="padding:5px 10px;font-size:12px;">Старо vs. Ново разписание →</button>
     </div>
   `;
 
@@ -251,11 +266,211 @@ function renderInspector() {
     setScenario(state.scenario === "baseline" ? "optimized" : "baseline");
   });
 
+  el("openTimetableFromHub").addEventListener("click", () => {
+    state.selectedRouteId = null; // match active transfer's shifted route
+    state.inspectorTab = "timetable";
+    renderInspector();
+  });
+
   body.querySelectorAll("[data-pair-id]").forEach((btn) => {
     btn.addEventListener("click", () => {
       state.selectedPairId = btn.getAttribute("data-pair-id");
+      state.selectedRouteId = null;
       renderInspector();
     });
+  });
+}
+
+function renderTimetableInspector(body) {
+  const { hub, activePair } = getActiveTransferPair();
+  const shiftedRoutes = state.bundle.route_shifts
+    .filter((r) => (r.shift_am_s || 0) !== 0 || (r.shift_pm_s || 0) !== 0)
+    .sort((a, b) => Math.max(Math.abs(b.shift_am_s || 0), Math.abs(b.shift_pm_s || 0)) - Math.max(Math.abs(a.shift_am_s || 0), Math.abs(a.shift_pm_s || 0)));
+
+  // Pick route: explicit dropdown choice, else shifted route of active transfer
+  let targetRid = state.selectedRouteId;
+  let showTransferMode = false;
+  if (!targetRid && activePair) {
+    if (activePair.to_shift_s) {
+      targetRid = activePair.to_route_id;
+      showTransferMode = true;
+    } else if (activePair.from_shift_s) {
+      targetRid = activePair.from_route_id;
+      showTransferMode = true;
+    }
+  }
+  const routeObj =
+    state.bundle.route_shifts.find((r) => r.route_id === targetRid) ||
+    shiftedRoutes[0] ||
+    state.bundle.route_shifts[0];
+
+  if (!routeObj) {
+    body.innerHTML = `<p class="inspector-sub">Няма данни за разписанието.</p>`;
+    return;
+  }
+
+  const routeBg = bgRouteLabel(routeObj.route_label);
+  const amShift = routeObj.shift_am_s || 0;
+  const pmShift = routeObj.shift_pm_s || 0;
+  const amCls = amShift !== 0 ? "shifted" : "";
+  const pmCls = pmShift !== 0 ? "shifted" : "";
+
+  const tt = routeObj.sample_timetable || { am: [], midday: [], pm: [] };
+  const hubTitle = showTransferMode && hub ? formatBgPlace(hub.name_bg || hub.name_en) : formatBgPlace(tt.stop_name_bg || tt.stop_name_en || "");
+
+  // Build rows: if viewing the selected hub transfer, show its real connecting rows + untouched midday rows;
+  // otherwise show full 3-period route comparison (AM / Midday / PM) at its key stop!
+  let tableCaptionHtml = "";
+  let tableHeaderHtml = "";
+  let tableRowsHtml = "";
+
+  if (showTransferMode && activePair && activePair.timetable_rows && activePair.timetable_rows.length) {
+    const winShort = activePair.window === "AM_RUSH" ? "Сутрин" : "Вечер";
+    const otherRouteBg = activePair.to_route_id === routeObj.route_id
+      ? bgRouteLabel(activePair.from_label)
+      : bgRouteLabel(activePair.to_label);
+
+    tableCaptionHtml = `<div class="tt-caption">Курсове при <strong>${escapeHtml(hubTitle)}</strong> · колона „Връзка“ = час на <strong>${escapeHtml(otherRouteBg)}</strong></div>`;
+
+    tableHeaderHtml = `
+      <tr>
+        <th>Период</th>
+        <th>Старо</th>
+        <th>Ново</th>
+        <th title="Връзка с ${escapeHtml(otherRouteBg)}">Връзка</th>
+        <th>Чакане</th>
+      </tr>
+    `;
+
+    const peakRows = activePair.timetable_rows.slice(0, 5).map((r) => {
+      const shiftTxt = r.shift_min === 0 ? "0м" : `${r.shift_min > 0 ? "+" : ""}${r.shift_min}м`;
+      const wb = (r.wait_before_s / 60).toFixed(1);
+      const wa = (r.wait_after_s / 60).toFixed(1);
+      return `
+        <tr>
+          <td><strong>${winShort}</strong></td>
+          <td class="tt-old">${escapeHtml(r.old_dep_hhmm)}</td>
+          <td class="tt-new">${escapeHtml(r.new_dep_hhmm)} <span class="tt-shift">(${shiftTxt})</span></td>
+          <td class="mono tt-conn">${escapeHtml(r.conn_hhmm)}</td>
+          <td class="mono">${wb} → <strong class="tt-wait-good">${wa} мин</strong></td>
+        </tr>
+      `;
+    });
+
+    const middaySamples = (activePair.midday_sample_hhmm || []).slice(0, 2).map((hm) => `
+      <tr class="midday-row">
+        <td>Денем</td>
+        <td class="tt-same">${escapeHtml(hm)}</td>
+        <td class="tt-same">${escapeHtml(hm)} <span class="tt-shift">(0м)</span></td>
+        <td class="tt-muted">—</td>
+        <td class="tt-muted">без промяна</td>
+      </tr>
+    `);
+
+    // Show opposite peak regime as a crisp wrapped summary row so we never mix stops or overflow width
+    const otherPeriodKey = activePair.window === "AM_RUSH" ? "pm" : "am";
+    const otherPeriodFull = activePair.window === "AM_RUSH" ? "Вечерен пик (16:30–19:30)" : "Сутрешен пик (07:00–09:30)";
+    const otherShiftSec = activePair.window === "AM_RUSH" ? pmShift : amShift;
+    const otherSample = (tt[otherPeriodKey] || [])[0];
+    const otherStopName = formatBgPlace(tt.stop_name_bg || tt.stop_name_en || "");
+    const otherSummaryRow = otherShiftSec !== 0 && otherSample
+      ? `<tr class="other-regime-row"><td colspan="5"><strong>${otherPeriodFull}:</strong> отделен режим <strong class="mono" style="color:var(--status-good);">${fmtShiftBg(otherShiftSec)}</strong> (напр. <span class="tt-old">${escapeHtml(otherSample.old)}</span> → <span class="tt-new">${escapeHtml(otherSample.new)}</span> при ${escapeHtml(otherStopName)})</td></tr>`
+      : `<tr class="other-regime-row"><td colspan="5"><strong>${otherPeriodFull}:</strong> <span class="mono">0 мин</span> (без промяна на разписанието)</td></tr>`;
+
+    tableRowsHtml = [...peakRows, ...middaySamples, otherSummaryRow].join("");
+  } else {
+    tableCaptionHtml = `<div class="tt-caption">Примерни курсове през целия ден при <strong>${escapeHtml(hubTitle)}</strong></div>`;
+    tableHeaderHtml = `
+      <tr>
+        <th>Период на деня</th>
+        <th>Старо (ЦГМ)</th>
+        <th>Ново разписание</th>
+        <th>Промяна</th>
+      </tr>
+    `;
+
+    const buildRows = (arr, label, isMidday = false) =>
+      (arr || []).slice(0, isMidday ? 2 : 3).map((r) => {
+        const sh = r.shift_min || 0;
+        const shTxt = sh === 0 ? "без промяна" : `${sh > 0 ? "+" : ""}${sh} мин`;
+        return `
+          <tr class="${isMidday ? "midday-row" : ""}">
+            <td>${isMidday ? "Денем" : `<strong>${label}</strong>`}</td>
+            <td class="${sh !== 0 ? "tt-old" : "tt-same"}">${escapeHtml(r.old)}</td>
+            <td class="${sh !== 0 ? "tt-new" : "tt-same"}">${escapeHtml(r.new)}</td>
+            <td class="mono" style="color:${sh !== 0 ? "var(--status-good)" : "var(--ink-muted)"};">${shTxt}</td>
+          </tr>
+        `;
+      });
+
+    tableRowsHtml = [
+      ...buildRows(tt.am, "Сутрешен пик", false),
+      ...buildRows(tt.midday, "Денем", true),
+      ...buildRows(tt.pm, "Вечерен пик", false),
+    ].join("");
+  }
+
+  const layBefore = ((routeObj.min_transition_layover_before_s || 0) / 60).toFixed(1);
+  const layAfter = ((routeObj.min_transition_layover_after_s || 0) / 60).toFixed(1);
+  const firstTrip = String(routeObj.first_trip_before || "").slice(0, 5);
+  const lastTrip = String(routeObj.last_trip_before || "").slice(0, 5);
+
+  body.innerHTML = `
+    <div class="inspector-title-row">
+      <div>
+        <h3 class="inspector-heading">Старо vs. Ново: <span class="route-tag ${modeClass(routeObj.route_label, routeObj.mode)}">${escapeHtml(routeBg)}</span></h3>
+        <p class="inspector-sub">Спирка: ${escapeHtml(hubTitle)} · ${routeObj.blocks_count} превозни средства · ${routeObj.midday_trips_untouched} дневни курса без промяна</p>
+      </div>
+    </div>
+
+    <div class="field" style="gap:4px;">
+      <label for="timetableRouteSelect">Избери друга линия за сравнение на разписанието:</label>
+      <select id="timetableRouteSelect" style="padding:7px 10px;font-size:13px;">
+        ${shiftedRoutes
+          .map((r) => {
+            const lbl = bgRouteLabel(r.route_label);
+            const amT = fmtShiftBg(r.shift_am_s || 0);
+            const pmT = fmtShiftBg(r.shift_pm_s || 0);
+            return `<option value="${escapeHtml(r.route_id)}" ${r.route_id === routeObj.route_id ? "selected" : ""}>${escapeHtml(lbl)} — сутрин: ${amT} · денем: 0 мин · вечер: ${pmT}</option>`;
+          })
+          .join("")}
+      </select>
+    </div>
+
+    <div class="regime-strip">
+      <div class="regime-pill ${amCls}">
+        <span class="regime-pill-period">Сутрешен пик (07:00–09:30)</span>
+        <span class="regime-pill-shift">${amShift === 0 ? "0 мин (без пром.)" : fmtShiftBg(amShift)}</span>
+      </div>
+      <div class="regime-pill">
+        <span class="regime-pill-period">Денем (10:00–16:00)</span>
+        <span class="regime-pill-shift">0 мин (непроменено)</span>
+      </div>
+      <div class="regime-pill ${pmCls}">
+        <span class="regime-pill-period">Вечерен пик (16:30–19:30)</span>
+        <span class="regime-pill-shift">${pmShift === 0 ? "0 мин (без пром.)" : fmtShiftBg(pmShift)}</span>
+      </div>
+    </div>
+
+    ${tableCaptionHtml}
+
+    <div class="table-scroll" style="border:1px solid var(--border-hairline);border-radius:var(--radius-sm);">
+      <table class="tt-table" id="oldNewTimetable">
+        <thead>${tableHeaderHtml}</thead>
+        <tbody>${tableRowsHtml}</tbody>
+      </table>
+    </div>
+
+    <div class="layover-proof">
+      <strong>Проверка на прехода (0 нови автобуса и 0 нови шофьори):</strong><br />
+      Престой на крайна спирка при прехода 09:30 / 16:30: <strong class="mono">${layBefore} → ${layAfter} мин</strong> (почивките са запазени ✓).
+      Първи и последен курс за деня: <strong class="mono">${escapeHtml(firstTrip)} / ${escapeHtml(lastTrip)}</strong> (без промяна).
+    </div>
+  `;
+
+  el("timetableRouteSelect").addEventListener("change", (e) => {
+    state.selectedRouteId = e.target.value;
+    renderInspector();
   });
 }
 
@@ -335,7 +550,7 @@ function renderCorridorInspector(body) {
     </div>
 
     <div class="action-note">
-      <strong>Какво предлагаме (0 нови автобуса):</strong> разреждаме тръгванията на тези линии:
+      <strong>Какво предлагаме (${fmtWindowBg(active.window, true).toLowerCase()}, 0 нови автобуса):</strong>
       <div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:6px;">${shiftChips}</div>
     </div>
   `;
@@ -395,7 +610,7 @@ function populateCheckerControls() {
   if (!hubs.length) {
     hubSelect.innerHTML = `<option value="">Няма съвпадения</option>`;
     pairSelect.innerHTML = `<option value="">—</option>`;
-    el("checkerResult").innerHTML = `<p class="inspector-sub">Няма намерена връзка. Опитайте с друго име на спирка или номер на линия (напр. М1, Трамвай 15, Бели Дунав, Автобус 85).</p>`;
+    el("checkerResult").innerHTML = `<p class="inspector-sub">Няма намерена връзка. Опитайте с друго име на спирка или номер на линия (напр. Витоша, М1, Трамвай 15, Бели Дунав).</p>`;
     return;
   }
 
@@ -434,10 +649,11 @@ function renderCheckerResult(tr) {
   const fromBg = bgRouteLabel(tr.from_label);
   const toBg = bgRouteLabel(tr.to_label);
   const annualHours = (Math.max(0, tr.wait_saved_s) * 250) / 3600;
+  const winTag = tr.window === "AM_RUSH" ? "сутрин" : "вечер";
 
   const shifts = [];
-  if (tr.from_shift_s) shifts.push(`${fromBg} ${fmtShiftBg(tr.from_shift_s)}`);
-  if (tr.to_shift_s) shifts.push(`${toBg} ${fmtShiftBg(tr.to_shift_s)}`);
+  if (tr.from_shift_s) shifts.push(`${fromBg} ${fmtShiftBg(tr.from_shift_s)} (${winTag})`);
+  if (tr.to_shift_s) shifts.push(`${toBg} ${fmtShiftBg(tr.to_shift_s)} (${winTag})`);
   const shiftSummary = shifts.length ? shifts.join(", ") : "Без промяна";
 
   container.innerHTML = `
@@ -453,7 +669,7 @@ function renderCheckerResult(tr) {
 
       <p class="commute-diagnosis">
         ${escapeHtml(ROOT_CAUSES_BG[tr.root_cause_before] || "")}
-        <br /><strong>Предложена промяна (0 нови автобуса):</strong> ${escapeHtml(shiftSummary)}.
+        <br /><strong>Предложена промяна (0 нови автобуса):</strong> ${escapeHtml(shiftSummary)} · през деня остава без промяна.
       </p>
 
       <div class="commute-metrics">
@@ -472,7 +688,7 @@ function renderCheckerResult(tr) {
       </div>
 
       <div class="checker-actions">
-        <button id="checkerFocusMapBtn" type="button" class="btn btn-primary">Виж разликата на картата</button>
+        <button id="checkerFocusMapBtn" type="button" class="btn btn-primary">Виж старо vs. ново разписание</button>
         <button id="checkerCopyBtn" type="button" class="btn">Копирай за LinkedIn</button>
         <span id="copyFeedback" class="copy-feedback">Копирано!</span>
       </div>
@@ -492,9 +708,10 @@ function renderCheckerResult(tr) {
   renderWaitComparison(el("checkerBarsSvg"), tr);
 
   el("checkerFocusMapBtn").addEventListener("click", () => {
-    state.inspectorTab = "hub";
+    state.inspectorTab = "timetable";
     state.selectedHubId = tr.hub_id;
     state.selectedPairId = tr.pair_id;
+    state.selectedRouteId = null;
     state.scenario = "optimized";
     syncToggleButtons();
     renderMap();
@@ -504,7 +721,7 @@ function renderCheckerResult(tr) {
   });
 
   el("checkerCopyBtn").addEventListener("click", async () => {
-    const snippet = `София Трансфер Пулс (0 нови автобуса): На ${hubName} (${fromBg} → ${toBg}) отместване с [${shiftSummary}] сваля средното чакане от ${(tr.baseline_mean_wait_s / 60).toFixed(1)} на ${(tr.optimized_mean_wait_s / 60).toFixed(1)} мин (-${tr.wait_saved_pct.toFixed(1)}%) и спестява ~${annualHours.toFixed(1)} ч/год. на пътник — без нито един нов автобус или шофьор.`;
+    const snippet = `София Трансфер Пулс (0 нови автобуса): На ${hubName} (${fromBg} → ${toBg}) отместване с [${shiftSummary}] сваля средното чакане от ${(tr.baseline_mean_wait_s / 60).toFixed(1)} на ${(tr.optimized_mean_wait_s / 60).toFixed(1)} мин (-${tr.wait_saved_pct.toFixed(1)}%) и спестява ~${annualHours.toFixed(1)} ч/год. на пътник — през деня без промяна, 0 нови автобуса и 0 нови шофьори.`;
     try {
       await navigator.clipboard.writeText(snippet);
       const fb = el("copyFeedback");
@@ -547,6 +764,7 @@ function renderQuickWins() {
       const w = state.bundle.top_10_quick_wins.find((x) => x.rank === rank);
       if (!w) return;
       state.scenario = "optimized";
+      state.selectedRouteId = null;
       if (w.category === "joint_corridor") {
         const match = state.bundle.corridors.find(
           (c) => c.corridor_name_en === w.hub_or_corridor_en && c.window === w.window
@@ -598,12 +816,14 @@ function renderProofAndRuntime() {
 
   const fp = state.bundle.fleet_neutral_proof;
   const metroBg = fp.metro_routes_locked.map((m) => m.replace(/^M/, "М")).join(", ");
+  const amCnt = fp.routes_shifted_am_count ?? fp.routes_shifted_count;
+  const pmCnt = fp.routes_shifted_pm_count ?? fp.routes_shifted_count;
   const proofItems = [
     ["Брой дневни курсове", `${fmtIntBg(fp.baseline_trip_count)} → ${fmtIntBg(fp.optimized_trip_count)} (без загуба)`, true],
     ["Пиков брой автобуси, трамваи и тролеи", `${fp.baseline_peak_concurrent_vehicles} → ${fp.optimized_peak_concurrent_vehicles} (+${fp.extra_vehicles_required} нови)`, true],
     ["Нужни нови шофьори / смени", `${fp.block_count_delta} нови (същите ${fmtIntBg(fp.baseline_distinct_blocks)} наряда)`, true],
-    ["Метро линии (без промяна)", `${metroBg} (0 сек отместване)`, true],
-    ["Коригирани наземни линии", `${fp.routes_shifted_count} линии (стъпка ${fp.shift_granularity_s} сек)`, false],
+    ["Режими по часове (стъпка 1 мин)", `${amCnt} сутрин · 0 денем · ${pmCnt} вечер`, true],
+    ["Метро линии (без промяна)", `${metroBg} (0 мин отместване)`, true],
     ["Нарушения на престой / междурелсие", `${fp.block_turnaround_violations} / ${fp.tram_gauge_violations}`, true],
   ];
 
@@ -679,6 +899,11 @@ function wireEvents() {
     renderMap();
     renderInspector();
   });
+  el("tabTimetable").addEventListener("click", () => {
+    state.inspectorTab = "timetable";
+    renderMap();
+    renderInspector();
+  });
   el("tabCorridor").addEventListener("click", () => {
     state.inspectorTab = "corridor";
     renderMap();
@@ -725,13 +950,10 @@ async function init() {
     state.bundle = await bundleRes.json();
     const metroGeo = metroRes.ok ? await metroRes.json() : null;
 
-    // Default to Beli Dunav (Tram 6 -> Metro M2, -41.5%, near-miss 73% -> 22%) for instant dramatic Before->After clarity!
-    const beli = state.bundle.transfers.find(
-      (p) => p.hub_name_en && p.hub_name_en.toLowerCase().includes("beli dunav") && p.wait_saved_pct > 25
-    );
-    const defaultTransfer = beli || state.bundle.transfers[0];
-    state.selectedHubId = defaultTransfer ? defaultTransfer.hub_id : state.bundle.hubs[0].hub_id;
-    state.selectedPairId = defaultTransfer ? defaultTransfer.pair_id : null;
+    // Default to biggest dramatic win (Vitosha Tram 13 -> Tram 15, -48.7%, 11.5m -> 5.9m, Tram 15 AM +3m / Mid 0m / PM +6m!)
+    const bestWin = [...state.bundle.transfers].sort((a, b) => b.wait_saved_pct - a.wait_saved_pct)[0];
+    state.selectedHubId = bestWin ? bestWin.hub_id : state.bundle.hubs[0].hub_id;
+    state.selectedPairId = bestWin ? bestWin.pair_id : null;
     state.selectedCorridorId = state.bundle.corridors[0] ? state.bundle.corridors[0].corridor_id : null;
 
     state.checkerHubId = state.selectedHubId;
@@ -739,9 +961,10 @@ async function init() {
 
     state.map = new SofiaPulseMap("sofiaMap", {
       onSelectHub: (hubId) => {
-        state.inspectorTab = "hub";
+        if (state.inspectorTab === "corridor") state.inspectorTab = "hub";
         state.selectedHubId = hubId;
         state.selectedPairId = null;
+        state.selectedRouteId = null;
         renderMap();
         renderInspector();
       },

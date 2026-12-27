@@ -120,6 +120,8 @@ export function bgRouteLabel(label) {
 export function localizeActionBg(action) {
   if (!action) return "";
   return bgRouteLabel(action)
+    .replace(/\(AM\)/g, "(сутрин)")
+    .replace(/\(PM\)/g, "(вечер)")
     .replace(/\bmin\b/g, "мин")
     .replace(/(\d)m\b/g, "$1 мин");
 }

@@ -47,22 +47,22 @@
           <p class="masthead-kicker">Гражданско предложение · Градски транспорт София</p>
           <h1>По-кратко чакане при прекачване — без нито един нов автобус</h1>
           <p class="masthead-lead">
-            <strong>Какво предлагаме?</strong> Да преместим часовете на тръгване на част от автобусите, трамваите и тролеите с по няколко минути, така че да не ги изпускаме „на косъм“ след метрото и да не идват по три наведнъж. Същите автобуси, същите шофьори, същият бюджет — само по-добре подредени разписания.
+            <strong>Какво предлагаме?</strong> Не местим сляпо целия ден — оптимизираме <strong>сутрешния и вечерния час пик поотделно</strong> с цели минути, а през деня разписанията остават непроменени. Преходът се поема от престоя на крайната спирка: същите автобуси, същите шофьори, същите първи и последни курсове.
           </p>
         </div>
 
         <aside class="masthead-how" aria-label="Как работи предложението">
           <div class="how-step">
             <span class="how-num mono">1</span>
-            <span><strong>Запазваме метрото фиксирано</strong> — М1–М4 остават без промяна.</span>
+            <span><strong>Метрото (М1–М4) и дневните курсове</strong> остават напълно непроменени.</span>
           </div>
           <div class="how-step">
             <span class="how-num mono">2</span>
-            <span><strong>Подравняваме наземните линии</strong> с точни отмествания от по 1–3 мин.</span>
+            <span><strong>Различна корекция сутрин и вечер</strong> (стъпка 1 мин), съобразена с посоката на трафика.</span>
           </div>
           <div class="how-step">
             <span class="how-num mono">3</span>
-            <span><strong>0 нови автобуса и 0 нови шофьори</strong> — броят курсове остава същият.</span>
+            <span><strong>0 нови автобуса и 0 нови шофьори</strong> — преходът се поема от престоя на крайната спирка.</span>
           </div>
         </aside>
       </div>
@@ -71,17 +71,17 @@
         <div class="kpi-cell">
           <div class="kpi-label">Нужни нови автобуси или шофьори</div>
           <div class="kpi-value good mono" id="kpiExtraVehicles">0</div>
-          <div class="kpi-sub" id="kpiFleetSub">Същите 755 превозни средства в час пик</div>
+          <div class="kpi-sub" id="kpiFleetSub">640 → 637 пикови превозни средства · Метро М1–М4 без промяна</div>
         </div>
         <div class="kpi-cell">
           <div class="kpi-label">Най-голямо съкращаване на чакането</div>
-          <div class="kpi-value good mono" id="kpiBestHub">-41.5%</div>
-          <div class="kpi-sub" id="kpiBestHubSub">Бели Дунав: Трамвай 6 → Метро М2 (от 4.1 на 2.4 мин)</div>
+          <div class="kpi-value good mono" id="kpiBestHub">-48.7%</div>
+          <div class="kpi-sub" id="kpiBestHubSub">Витоша: Трамвай 13 → Трамвай 15 (от 11.5 на 5.9 мин)</div>
         </div>
         <div class="kpi-cell">
           <div class="kpi-label">По-малко струпване по булевардите</div>
-          <div class="kpi-value good mono" id="kpiCorridorCut">-20.4%</div>
-          <div class="kpi-sub" id="kpiCorridorSub">По-равномерни интервали в 36 натоварени коридора</div>
+          <div class="kpi-value good mono" id="kpiCorridorCut">-20.7%</div>
+          <div class="kpi-sub" id="kpiCorridorSub">По-равномерни интервали в 36 натоварени булеварда</div>
         </div>
       </div>
     </div>
@@ -93,7 +93,7 @@
       <div class="section-header">
         <div>
           <h2 id="mapSectionHeading" class="section-title">Вижте разликата на картата на София</h2>
-          <p class="section-subtitle">Превключете между текущото разписание на ЦГМ и предложената оптимизация, за да видите как проблемните спирки позеленяват и чакането намалява.</p>
+          <p class="section-subtitle">Превключете между текущото разписание и предложената оптимизация, или отворете „Старо vs. Ново“ за точните часове на тръгване сутрин, денем и вечер.</p>
         </div>
 
         <div class="control-bar">
@@ -137,8 +137,9 @@
 
         <aside class="inspector-panel" aria-label="Детайли за избран възел или булевард">
           <div class="inspector-tabs" role="tablist">
-            <button id="tabHub" type="button" role="tab" aria-selected="true" class="active">Прекачвания на възел</button>
-            <button id="tabCorridor" type="button" role="tab" aria-selected="false">Струпване по булеварди</button>
+            <button id="tabHub" type="button" role="tab" aria-selected="true" class="active">Времева линия</button>
+            <button id="tabTimetable" type="button" role="tab" aria-selected="false">Старо vs. Ново</button>
+            <button id="tabCorridor" type="button" role="tab" aria-selected="false">Струпване</button>
           </div>
 
           <div id="inspectorBody" class="inspector-body">

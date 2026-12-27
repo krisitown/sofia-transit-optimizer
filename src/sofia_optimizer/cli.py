@@ -248,11 +248,19 @@ def optimize(
         console.print()
         console.print(table)
 
+        fp = opt_res.fleet_neutral_proof
+        lay_str = (
+            f"{fp.min_transition_layover_before_s / 60.0:.1f}→{fp.min_transition_layover_after_s / 60.0:.1f}m"
+            if fp.min_transition_layover_before_s is not None and fp.min_transition_layover_after_s is not None
+            else "n/a"
+        )
         console.print(
             f"\n[bold]Solver[/bold]: CP-SAT ({opt_res.cpsat_status}, {opt_res.cpsat_solve_time_s:.2f}s) -> "
             f"Stochastic MC ({opt_res.stochastic_solve_time_s:.2f}s) | "
-            f"Routes shifted: {opt_res.fleet_neutral_proof.routes_shifted_count} | "
-            f"Metro locked: {', '.join(opt_res.fleet_neutral_proof.metro_routes_locked)}"
+            f"Regime: AM/PM 60s (Midday 0m) | "
+            f"Routes shifted: {fp.routes_shifted_count} (AM={fp.routes_shifted_am_count}, PM={fp.routes_shifted_pm_count}) | "
+            f"Min transition layover: {lay_str} | "
+            f"Metro locked: {', '.join(fp.metro_routes_locked)}"
         )
         console.print(f"[bold green]Outputs written[/bold green]:")
         console.print(f"  - {bundle_path}")

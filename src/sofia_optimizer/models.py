@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 ModeName = Literal["Tram", "Metro", "Bus", "Trolleybus", "Other"]
 CalibrationMode = Literal["empirical_rt", "dry_run_calibrated"]
 RootCauseTag = Literal["schedule_misalignment", "incoming_delay_drift", "headway_beat", "well_aligned"]
+RegimeName = Literal["AM_RUSH", "PM_RUSH", "OFF_PEAK"]
 
 
 class RushWindow(BaseModel):
@@ -266,7 +267,8 @@ class FleetNeutralProof(BaseModel):
     """Mathematical verification that 0 new buses/trams/trolleybuses are needed."""
 
     verified: bool
-    shift_granularity_s: int = 30
+    regime_mode: str = "am_pm_independent_midday_untouched"
+    shift_granularity_s: int = 60
     metro_routes_locked: list[str]
     metro_max_abs_shift_s: int
     baseline_trip_count: int
@@ -282,12 +284,16 @@ class FleetNeutralProof(BaseModel):
     headway_preservation_max_error_s: float
     tram_gauge_violations: int
     routes_shifted_count: int
+    routes_shifted_am_count: int = 0
+    routes_shifted_pm_count: int = 0
     max_abs_route_shift_s: int
+    min_transition_layover_before_s: int | None = None
+    min_transition_layover_after_s: int | None = None
     notes: list[str] = Field(default_factory=list)
 
 
 class RouteShiftDecision(BaseModel):
-    """Optimal phase shift decision for one active route."""
+    """Optimal time-of-day regime phase shift decision for one active route."""
 
     route_id: str
     route_short_name: str
@@ -295,10 +301,19 @@ class RouteShiftDecision(BaseModel):
     route_type: int
     route_label: str
     shift_sec: int
-    shift_steps_30s: int
+    shift_am_s: int = 0
+    shift_midday_s: int = 0
+    shift_pm_s: int = 0
+    shift_steps_60s: int = 0
+    shift_steps_30s: int = 0
     rush_headway_s: float
     max_allowed_shift_s: int
+    am_bounds_s: list[int] = Field(default_factory=lambda: [0, 0])
+    pm_bounds_s: list[int] = Field(default_factory=lambda: [0, 0])
     trips_shifted: int
+    am_trips_shifted: int = 0
+    pm_trips_shifted: int = 0
+    midday_trips_untouched: int = 0
     blocks_count: int
     first_trip_before: str
     first_trip_after: str
@@ -306,6 +321,9 @@ class RouteShiftDecision(BaseModel):
     last_trip_after: str
     min_block_layover_before_s: int | None = None
     min_block_layover_after_s: int | None = None
+    min_transition_layover_before_s: int | None = None
+    min_transition_layover_after_s: int | None = None
+    sample_timetable: dict[str, Any] = Field(default_factory=dict)
 
 
 class TransferBeforeAfter(BaseModel):
@@ -333,6 +351,10 @@ class TransferBeforeAfter(BaseModel):
     to_stop_name_en: str
     from_shift_s: int
     to_shift_s: int
+    from_shift_am_s: int = 0
+    from_shift_pm_s: int = 0
+    to_shift_am_s: int = 0
+    to_shift_pm_s: int = 0
     effective_walk_time_s: int
     importance_weight: float
     root_cause_before: RootCauseTag
@@ -354,6 +376,9 @@ class TransferBeforeAfter(BaseModel):
     optimized_incoming_s: list[int] = Field(default_factory=list)
     baseline_outgoing_s: list[int] = Field(default_factory=list)
     optimized_outgoing_s: list[int] = Field(default_factory=list)
+    timetable_rows: list[dict[str, Any]] = Field(default_factory=list)
+    midday_sample_hhmm: list[str] = Field(default_factory=list)
+    transition_layover_proof: dict[str, Any] = Field(default_factory=dict)
 
 
 class CorridorBeforeAfter(BaseModel):
